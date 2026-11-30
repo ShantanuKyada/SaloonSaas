@@ -117,7 +117,7 @@ log('Onboarding Glow Salon Group');
 setClock(today.minus({ days: HISTORY_DAYS + 40 }).set({ hour: 10 }));
 const t0Setup = realNow();
 must(
-  await client(platformToken).post('/platform/organizations').send({ name: 'Glow Salon Group', code: 'glow', legalName: 'Glow Salon Group Pvt Ltd', contactPerson: 'Hitesh Shah', email: 'hello@glowsalon.test', phone: '9898100000', taxId: '24ABCDE1234F1Z5', subscriptionPlan: 'growth', owner: { fullName: 'Hitesh Shah', email: 'owner@glow.test', phone: '9898100000', password: DEMO_PASSWORD }, firstBranch: { name: BRANCHES[0].name, code: BRANCHES[0].code, city: BRANCHES[0].city } }),
+  await client(platformToken).post('/platform/organizations').send({ name: 'Glow Salon Group', code: 'glow', legalName: 'Glow Salon Group Pvt Ltd', contactPerson: 'Hitesh Shah', email: 'hello@glowsalon.test', phone: '9898100000', taxId: '24ABCDE1234F1Z5', subscriptionPlan: 'paid', paidUntil: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10), owner: { fullName: 'Hitesh Shah', email: 'owner@glow.test', phone: '9898100000', password: DEMO_PASSWORD }, firstBranch: { name: BRANCHES[0].name, code: BRANCHES[0].code, city: BRANCHES[0].city } }),
   'create organization',
 );
 const ownerToken = await login('owner@glow.test');

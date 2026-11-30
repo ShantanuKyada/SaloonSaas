@@ -793,6 +793,7 @@ export interface RolePermissions {
 export interface Roles {
   createdAt: Generated<Timestamp>;
   description: string | null;
+  hiddenScreens: Generated<string[]>;
   homeScreen: Generated<string>;
   id: Generated<string>;
   isLocked: Generated<boolean>;

@@ -8,7 +8,10 @@ import { Avatar, InlineNotice, Spinner } from '@/components/ui/display';
 import { Menu } from '@/components/ui/overlay';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
-import { useAuth, useCan, useUser } from '@/lib/auth';
+import { useAuth, useCan, useFeature, useScreen, useUser } from '@/lib/auth';
+import { needsAttention, screenForPath, SCREENS } from '@salon/shared';
+import { fmtDay } from '@/lib/format';
+import { visibleNav } from './nav';
 import { BranchProvider, useBranch } from '@/lib/branch';
 import { useHotkeys, useTheme } from '@/lib/hooks';
 import { cn, initials } from '@/lib/utils';
@@ -68,13 +71,14 @@ function BranchSelector() {
 
 function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const can = useCan();
+  const shown = useScreen();
   // Only the keys that work for this person (the same checks as the key handler below).
   const rows = ([
     ['N', 'New appointment', can('appointments.create')],
-    ['W', 'Walk-in', can('walkins.manage')],
+    ['W', 'Walk-in', (can('walkins.manage') && shown('walk_ins'))],
     ['C', 'Find a customer', can('customers.view')],
-    ['B', 'Create bill', can('billing.create')],
-    ['P', 'Collect payment', can('payments.collect')],
+    ['B', 'Create bill', (can('billing.create') && shown('new_bill'))],
+    ['P', 'Collect payment', (can('payments.collect') && shown('collect_payment'))],
     ['/', 'Search anything', true],
     ['?', 'Show these shortcuts', true],
     ['Esc', 'Close a panel or window', true],
@@ -107,16 +111,17 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
   const user = useUser();
   const { logout } = useAuth();
   const can = useCan();
+  const shown = useScreen();
   const quick = useQuickActions();
   const navigate = useNavigate();
   const [theme, toggleTheme] = useTheme();
 
   const newItems = [
     { label: 'New appointment', icon: <CalendarPlus className="size-4" />, onSelect: () => quick.newAppointment(), hidden: !can('appointments.create'), hint: 'N' },
-    { label: 'Walk-in', icon: <DoorOpen className="size-4" />, onSelect: () => quick.walkIn(), hidden: !can('walkins.manage'), hint: 'W' },
+    { label: 'Walk-in', icon: <DoorOpen className="size-4" />, onSelect: () => quick.walkIn(), hidden: !(can('walkins.manage') && shown('walk_ins')), hint: 'W' },
     { label: 'Add customer', icon: <UserPlus className="size-4" />, onSelect: () => quick.newCustomer(), hidden: !can('customers.create') },
-    { label: 'Create bill', icon: <Receipt className="size-4" />, onSelect: () => navigate('/billing/new'), hidden: !can('billing.create'), hint: 'B' },
-    { label: 'Collect payment', icon: <Wallet className="size-4" />, onSelect: () => navigate('/billing/collect'), hidden: !can('payments.collect'), hint: 'P' },
+    { label: 'Create bill', icon: <Receipt className="size-4" />, onSelect: () => navigate('/billing/new'), hidden: !(can('billing.create') && shown('new_bill')), hint: 'B' },
+    { label: 'Collect payment', icon: <Wallet className="size-4" />, onSelect: () => navigate('/billing/collect'), hidden: !(can('payments.collect') && shown('collect_payment')), hint: 'P' },
   ];
 
   return (
@@ -142,7 +147,7 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
           New appointment
         </Button>
       )}
-      {can('walkins.manage') && (
+      {(can('walkins.manage') && shown('walk_ins')) && (
         <Button size="sm" variant="outline" className="hidden xl:inline-flex" icon={<DoorOpen className="size-4" />} hotkey="W" onClick={() => quick.walkIn()}>
           Walk-in
         </Button>
@@ -176,6 +181,7 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
 
 function MobileBottomNav({ onMore }: { onMore: () => void }) {
   const can = useCan();
+  const shown = useScreen();
   const quick = useQuickActions();
   const staffOnly = can('appointments.view_own') && !can('appointments.view');
   const item = 'flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium';
@@ -183,18 +189,24 @@ function MobileBottomNav({ onMore }: { onMore: () => void }) {
   if (staffOnly) {
     return (
       <nav aria-label="Quick navigation" className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <NavLink to="/my-day" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-          <CalendarDays className="size-5" aria-hidden />
-          My day
-        </NavLink>
-        <NavLink to="/my-appointments" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-          <CalendarCheck className="size-5" aria-hidden />
-          Appointments
-        </NavLink>
-        <NavLink to="/my-schedule" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-          <CalendarRange className="size-5" aria-hidden />
-          Schedule
-        </NavLink>
+        {shown('my_day') && (
+          <NavLink to="/my-day" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+            <CalendarDays className="size-5" aria-hidden />
+            My day
+          </NavLink>
+        )}
+        {shown('my_appointments') && (
+          <NavLink to="/my-appointments" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+            <CalendarCheck className="size-5" aria-hidden />
+            Appointments
+          </NavLink>
+        )}
+        {shown('my_schedule') && (
+          <NavLink to="/my-schedule" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+            <CalendarRange className="size-5" aria-hidden />
+            Schedule
+          </NavLink>
+        )}
         <button type="button" onClick={onMore} className={cn(item, 'text-muted')}>
           <MenuIcon className="size-5" aria-hidden />
           More
@@ -204,14 +216,18 @@ function MobileBottomNav({ onMore }: { onMore: () => void }) {
   }
   return (
     <nav aria-label="Quick navigation" className="no-print fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
-      <NavLink to="/desk" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-        <Store className="size-5" aria-hidden />
-        Desk
-      </NavLink>
-      <NavLink to="/appointments/calendar" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-        <CalendarDays className="size-5" aria-hidden />
-        Calendar
-      </NavLink>
+      {shown('front_desk') && (
+        <NavLink to="/desk" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+          <Store className="size-5" aria-hidden />
+          Desk
+        </NavLink>
+      )}
+      {shown('calendar') && (
+        <NavLink to="/appointments/calendar" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+          <CalendarDays className="size-5" aria-hidden />
+          Calendar
+        </NavLink>
+      )}
       {can('appointments.create') ? (
         <button type="button" onClick={() => quick.newAppointment()} className={cn(item, 'text-primary')} aria-label="New appointment">
           <span className="-mt-5 grid size-12 place-items-center rounded-full bg-primary text-primary-fg shadow-pop">
@@ -220,10 +236,12 @@ function MobileBottomNav({ onMore }: { onMore: () => void }) {
           New
         </button>
       ) : null}
-      <NavLink to="/customers" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
-        <Users className="size-5" aria-hidden />
-        Customers
-      </NavLink>
+      {shown('customers') && (
+        <NavLink to="/customers" className={({ isActive }) => cn(item, isActive ? 'text-primary' : 'text-muted')}>
+          <Users className="size-5" aria-hidden />
+          Customers
+        </NavLink>
+      )}
       <button type="button" onClick={onMore} className={cn(item, 'text-muted')}>
         <MenuIcon className="size-5" aria-hidden />
         More
@@ -266,6 +284,7 @@ function OnboardingBanner() {
 
 function Shell() {
   const can = useCan();
+  const shown = useScreen();
   const quick = useQuickActions();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -274,10 +293,10 @@ function Shell() {
 
   useHotkeys({
     n: () => can('appointments.create') && quick.newAppointment(),
-    w: () => can('walkins.manage') && quick.walkIn(),
+    w: () => (can('walkins.manage') && shown('walk_ins')) && quick.walkIn(),
     c: () => can('customers.view') && setSearchOpen(true),
-    b: () => can('billing.create') && navigate('/billing/new'),
-    p: () => can('payments.collect') && navigate('/billing/collect'),
+    b: () => (can('billing.create') && shown('new_bill')) && navigate('/billing/new'),
+    p: () => (can('payments.collect') && shown('collect_payment')) && navigate('/billing/collect'),
     '/': () => setSearchOpen(true),
     '?': () => setShortcuts(true),
   });
@@ -292,9 +311,10 @@ function Shell() {
         <SupportBanner />
         <Topbar onOpenMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onShortcuts={() => setShortcuts(true)} />
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-3 py-4 pb-24 outline-none md:px-6 md:py-6 lg:pb-8">
+          <PlanBanner />
           <OnboardingBanner />
           <Suspense fallback={<Spinner label="Loading…" />}>
-            <Outlet />
+            <ScreenGate />
           </Suspense>
         </main>
       </div>
@@ -363,9 +383,17 @@ function PlatformShell() {
   return (
     <div className="min-h-dvh">
       <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:px-6">
-        <Link to={user.isPlatformAdmin ? '/platform' : '/security'} className="flex items-center gap-2 font-semibold">
-          <Home className="size-5 text-primary" aria-hidden /> {user.isPlatformAdmin ? 'SalonOS platform' : 'SalonOS'}
-        </Link>
+        <div className="flex items-center gap-6">
+          <Link to={user.isPlatformAdmin ? '/platform' : '/security'} className="flex items-center gap-2 font-semibold">
+            <Home className="size-5 text-primary" aria-hidden /> {user.isPlatformAdmin ? 'SalonOS platform' : 'SalonOS'}
+          </Link>
+          {user.isPlatformAdmin && (
+            <nav aria-label="Platform" className="hidden items-center gap-1 sm:flex">
+              <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Dashboard</NavLink>
+              <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Salons</NavLink>
+            </nav>
+          )}
+        </div>
         <div className="flex items-center gap-3 text-sm text-muted">
           {user.isPlatformAdmin && <Link to="/security" className="font-medium text-primary hover:underline">Account security</Link>}
           {user.fullName}
@@ -374,11 +402,69 @@ function PlatformShell() {
           </Button>
         </div>
       </header>
+      {user.isPlatformAdmin && (
+        <nav aria-label="Platform sections" className="flex gap-1 border-b border-line bg-surface px-4 py-2 sm:hidden">
+          <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Dashboard</NavLink>
+          <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Salons</NavLink>
+        </nav>
+      )}
       <main className="mx-auto max-w-6xl px-4 py-6">
         <Suspense fallback={<Spinner />}>
           <Outlet />
         </Suspense>
       </main>
+    </div>
+  );
+}
+
+/** Screens the platform hid from this role: the address shows a short explanation instead of the page. */
+function ScreenGate() {
+  const { pathname } = useLocation();
+  const shown = useScreen();
+  const can = useCan();
+  const featureOn = useFeature();
+  const screen = screenForPath(pathname);
+  if (!screen || shown(screen)) return <Outlet />;
+  const first = visibleNav((p) => can(p), featureOn, shown)[0]?.items[0];
+  return (
+    <div className="mx-auto max-w-md py-16 text-center">
+      <h1 className="text-xl font-semibold">This screen is not available for your role</h1>
+      <p className="mt-2 text-muted">{SCREENS[screen].label} is switched off for your role in this salon. Ask your salon owner if you need it.</p>
+      {first && <div className="mt-6"><ButtonLink to={first.to}>Go to {first.label}</ButtonLink></div>}
+    </div>
+  );
+}
+
+/** The salon owner hears about the plan before it runs out, and after. */
+function PlanBanner() {
+  const user = useUser();
+  const sub = user.organization?.subscription;
+  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('salonos:plan-banner') === sub?.endsAt);
+  if (!sub || user.support || user.role?.key !== 'owner' || !needsAttention(sub.state)) return null;
+  const ended = sub.state === 'trial_ended' || sub.state === 'paid_ended';
+  if (dismissed && !ended) return null;
+  const tz = user.organization?.timezone ?? 'Asia/Kolkata';
+  const on = sub.endsAt ? fmtDay(sub.endsAt, tz, true) : '';
+  const left = sub.daysLeft === 0 ? 'today' : `in ${sub.daysLeft} ${sub.daysLeft === 1 ? 'day' : 'days'}`;
+  const text = {
+    trial_ending: [`Your free trial ends ${left} (${on}).`, 'To keep using SalonOS, ask the SalonOS team to move you to the paid plan.'],
+    trial_ended: [`Your free trial ended on ${on}.`, 'Ask the SalonOS team to move you to the paid plan to keep using SalonOS.'],
+    paid_ending: [`Your SalonOS plan is due for renewal ${left} (${on}).`, 'Contact the SalonOS team to renew.'],
+    paid_ended: [`Your SalonOS plan ended on ${on}.`, 'Contact the SalonOS team to renew it.'],
+  }[sub.state as 'trial_ending' | 'trial_ended' | 'paid_ending' | 'paid_ended'];
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem('salonos:plan-banner', sub.endsAt ?? '');
+    } catch {
+      /* storage unavailable: it just shows again next time */
+    }
+    setDismissed(true);
+  };
+  return (
+    <div className="no-print mb-4">
+      <InlineNotice tone={ended ? 'danger' : 'warning'} title={text[0]} action={!ended ? <button type="button" onClick={dismiss} className="text-sm font-medium underline">Hide for now</button> : undefined}>
+        {text[1]}
+      </InlineNotice>
     </div>
   );
 }

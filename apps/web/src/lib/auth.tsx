@@ -1,4 +1,4 @@
-import type { FeatureKey, LoginResponse, MfaChallenge, Permission, SessionUser } from '@salon/shared';
+import type { FeatureKey, LoginResponse, MfaChallenge, Permission, ScreenKey, SessionUser } from '@salon/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, onSessionLost, onSupportEnded, onUserStale, refreshSession, setAccessToken, setRefreshHandler, setSupportMode, type RefreshResult } from './api';
@@ -212,6 +212,13 @@ export function useCan(): (permission: Permission | Permission[]) => boolean {
   const { user } = useAuth();
   const set = useMemo(() => new Set(user?.permissions ?? []), [user]);
   return useCallback((p) => (Array.isArray(p) ? p.some((x) => set.has(x)) : set.has(p)), [set]);
+}
+
+/** Is this screen shown to the user's role? (The platform can hide screens per salon and role.) */
+export function useScreen(): (screen: ScreenKey) => boolean {
+  const { user } = useAuth();
+  const hidden = user?.hiddenScreens;
+  return useCallback((key) => !hidden?.includes(key), [hidden]);
 }
 
 /** Is this feature switched on for the user's salon? (The platform can switch features off per salon.) */
