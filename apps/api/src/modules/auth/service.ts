@@ -1,4 +1,4 @@
-import { normalizePhone, type LoginResponse, type MfaChallenge, type SessionUser } from '@salon/shared';
+import { normalizePhone, subscriptionInfo, type LoginResponse, type MfaChallenge, type SessionUser } from '@salon/shared';
 import { SignJWT } from 'jose';
 import { DateTime } from 'luxon';
 import { env } from '../../config/env.js';
@@ -330,6 +330,7 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
     let preferences: SessionUser['preferences'] = null;
     let branches: SessionUser['branches'] = [];
     let role: SessionUser['role'] = null;
+    let hiddenScreens: string[] = [];
 
     if (principal.orgId) {
       const org = await tx
@@ -346,6 +347,9 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
           'o.logoUrl',
           'o.onboardingCompletedAt',
           'o.disabledFeatures',
+          'o.subscriptionPlan',
+          'o.trialEndsAt',
+          'o.currentPeriodEndsAt',
           's.staffCanViewCustomerPhone',
           's.staffCanViewOwnPerformance',
           's.slotIntervalMinutes',
@@ -366,6 +370,7 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
         logoUrl: org.logoUrl,
         onboardingCompleted: org.onboardingCompletedAt !== null,
         disabledFeatures: org.disabledFeatures,
+        subscription: subscriptionInfo(org.subscriptionPlan, org.trialEndsAt, org.currentPeriodEndsAt),
       };
       preferences = {
         staffCanViewCustomerPhone: org.staffCanViewCustomerPhone,
@@ -385,10 +390,12 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
       }
       // Support mode works as the salon's owner would, so it opens on the owner's screens.
       const roleRow = principal.supportMode
-        ? await tx.selectFrom('roles').select(['id', 'key', 'name', 'homeScreen']).where('organizationId', '=', principal.orgId!).where('key', '=', 'owner').executeTakeFirst()
+        ? await tx.selectFrom('roles').select(['id', 'key', 'name', 'homeScreen', 'hiddenScreens']).where('organizationId', '=', principal.orgId!).where('key', '=', 'owner').executeTakeFirst()
         : principal.roleId
-          ? await tx.selectFrom('roles').select(['id', 'key', 'name', 'homeScreen']).where('id', '=', principal.roleId).executeTakeFirst()
+          ? await tx.selectFrom('roles').select(['id', 'key', 'name', 'homeScreen', 'hiddenScreens']).where('id', '=', principal.roleId).executeTakeFirst()
           : undefined;
+      // Screens the platform hid from this role. Support mode shows everything: the platform team must see what they fix.
+      hiddenScreens = principal.supportMode ? [] : (roleRow?.hiddenScreens ?? []);
       role = roleRow ? { id: roleRow.id, key: roleRow.key, name: principal.supportMode ? 'Platform support' : roleRow.name, homeScreen: roleRow.homeScreen as HomeScreen } : null;
     }
 
@@ -405,6 +412,7 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
       branches,
       staffId: principal.staffId,
       mustChangePassword: principal.supportMode ? false : user.mustChangePassword,
+      hiddenScreens,
       support: principal.supportMode && organization ? { organizationName: organization.name, expiresAt: (supportExpiresAt ?? new Date(Date.now() + SUPPORT_SESSION_SECONDS * 1000)).toISOString() } : null,
       twoFactor: await twoFactorState(tx, principal),
       preferences,

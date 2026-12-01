@@ -106,7 +106,14 @@ const routes: RouteObject[] = [
           guarded(['settings.manage'], [{ path: 'settings/setup', ...page(() => import('@/features/admin/SetupGuidePage'), 'Setup guide') }]),
 
           // Platform operator
-          { element: <RequirePlatformAdmin />, children: [{ path: 'platform', ...page(() => import('@/features/admin/PlatformPage'), 'Platform') }] },
+          {
+            element: <RequirePlatformAdmin />,
+            children: [
+              { path: 'platform', ...page(() => import('@/features/platform/PlatformDashboardPage'), 'Platform') },
+              { path: 'platform/salons', ...page(() => import('@/features/platform/SalonsPage'), 'Salons') },
+              { path: 'platform/salons/:id', ...page(() => import('@/features/platform/SalonDetailPage'), 'Salon') },
+            ],
+          },
 
           { path: '*', element: <NotFound /> },
         ],

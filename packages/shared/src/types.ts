@@ -1,3 +1,4 @@
+import type { SubscriptionInfo } from './subscription.js';
 // Response DTOs returned by the API. Money is minor units; instants are ISO-8601 UTC strings; dates are YYYY-MM-DD.
 import type {
   AppointmentSource,
@@ -40,6 +41,8 @@ export interface OrganizationSummary {
   onboardingCompleted: boolean;
   /** Features the platform has switched off for this salon (see FEATURES). */
   disabledFeatures: string[];
+  /** Free trial or paid, and when it ends. */
+  subscription: SubscriptionInfo;
 }
 
 export interface SessionUser {
@@ -57,6 +60,8 @@ export interface SessionUser {
   mustChangePassword: boolean;
   /** A platform administrator working inside this salon (support mode): every action is recorded under their name. */
   support: { organizationName: string; expiresAt: string } | null;
+  /** Screens the platform has hidden from this person's role in this salon (see SCREENS). */
+  hiddenScreens: string[];
   twoFactor: TwoFactorState;
   preferences: {
     staffCanViewCustomerPhone: boolean;

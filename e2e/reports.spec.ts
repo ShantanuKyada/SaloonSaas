@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
-import { USERS, apiAs, signInAs } from './helpers';
+import { USERS, apiAs, dateInDays, signInAs } from './helpers';
 
 test.describe('Reports', () => {
   test('the owner runs the revenue report, regroups it by week and downloads it for Excel', async ({ page, request }) => {
@@ -9,6 +9,8 @@ test.describe('Reports', () => {
     await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible();
     await page.getByRole('link', { name: /Daily revenue|Revenue/ }).first().click();
     await expect(page).toHaveURL(/\/reports\/revenue-daily/);
+    // A range that always has data (on the 1st of a month the default "this month" is still empty).
+    await page.goto(`/reports/revenue-daily?from=${dateInDays(-60)}&to=${dateInDays(0)}`);
 
     const table = page.getByRole('table');
     await expect(table.getByRole('columnheader').first()).toBeVisible();

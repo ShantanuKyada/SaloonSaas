@@ -1,7 +1,9 @@
-import { DEFAULT_TEMPLATES, ROLE_TEMPLATES, type createOrganizationSchema } from '@salon/shared';
+import { DEFAULT_TEMPLATES, ROLE_TEMPLATES, TRIAL_MONTHS, type createOrganizationSchema } from '@salon/shared';
+import { DateTime } from 'luxon';
 import type { z } from 'zod';
 import { audit } from '../../core/audit.js';
 import type { AuthContext } from '../../core/auth-context.js';
+import { endOfLocalDay } from '../../core/time.js';
 import { hashPassword } from '../../core/passwords.js';
 import type { Tx } from '../../db/tenant.js';
 import { callingCodeFor, normalizePhoneOrThrow } from '../../core/validation.js';
@@ -67,7 +69,9 @@ export async function provisionOrganization(tx: Tx, input: ProvisionInput, actor
       taxId: input.taxId,
       subscriptionPlan: input.subscriptionPlan,
       subscriptionStatus: input.subscriptionPlan === 'trial' ? 'trialing' : 'active',
-      trialEndsAt: input.subscriptionPlan === 'trial' ? new Date(Date.now() + 30 * 86400_000) : null,
+      // The free trial runs for TRIAL_MONTHS from today; a salon paid from the start runs to its paid-until day.
+      trialEndsAt: input.subscriptionPlan === 'trial' ? DateTime.now().setZone(input.timezone).plus({ months: TRIAL_MONTHS }).endOf('day').toJSDate() : null,
+      currentPeriodEndsAt: input.subscriptionPlan === 'paid' ? endOfLocalDay(input.paidUntil ?? DateTime.now().setZone(input.timezone).plus({ months: 1 }).toISODate()!, input.timezone) : null,
       maxBranches: input.maxBranches ?? null,
       onboardingState: JSON.stringify({ salon: 'done', branches: 'done' }),
     })

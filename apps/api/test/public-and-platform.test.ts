@@ -194,6 +194,6 @@ describe('platform and platform safety', () => {
     // Totals leave out archived salons.
     await authed(admin).patch(`/platform/organizations/${org}`).send({ status: 'archived' });
     const before = (await authed(admin).get('/platform/overview')).body.data;
-    expect(before.activeBranches).toBe(Number((await withSystem((tx) => tx.selectFrom('branches as b').innerJoin('organizations as o', 'o.id', 'b.organizationId').select((eb) => eb.fn.countAll<number>().as('n')).where('b.status', '=', 'active').where('o.status', '!=', 'archived').executeTakeFirstOrThrow())).n));
+    expect(before.branches).toBe(Number((await withSystem((tx) => tx.selectFrom('branches as b').innerJoin('organizations as o', 'o.id', 'b.organizationId').select((eb) => eb.fn.countAll<number>().as('n')).where('b.status', '=', 'active').where('o.status', '!=', 'archived').executeTakeFirstOrThrow())).n));
   });
 });

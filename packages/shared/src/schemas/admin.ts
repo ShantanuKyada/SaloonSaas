@@ -1,4 +1,6 @@
 import { FEATURE_KEYS, type FeatureKey } from '../features.js';
+import { SCREEN_KEYS, type ScreenKey } from '../screens.js';
+import { PLANS } from '../subscription.js';
 import { z } from 'zod';
 import { HOME_SCREENS, INTEGRATION_KINDS, TWO_FACTOR_REQUIREMENTS } from '../constants.js';
 import { ALL_PERMISSIONS } from '../permissions.js';
@@ -7,6 +9,7 @@ import {
   optionalId,
   optionalPhone,
   optionalText,
+  paginationQuery,
   passwordSchema,
   zColor,
   zEmail,
@@ -92,7 +95,10 @@ export const createOrganizationSchema = z.object({
   currency: z.string().length(3).toUpperCase().default('INR'),
   timezone: timezoneSchema.default('Asia/Kolkata'),
   taxId: optionalText(40),
-  subscriptionPlan: z.enum(['trial', 'starter', 'growth', 'enterprise']).default('trial'),
+  /** A new salon starts on the free trial (two months) unless it is paid from the start. */
+  subscriptionPlan: z.enum(PLANS).default('trial'),
+  /** Paid salons: the last day of the paid period. */
+  paidUntil: zDate.optional(),
   maxBranches: z.number().int().min(1).max(1000).nullish(),
   owner: z.object({
     fullName: zName,
@@ -110,12 +116,30 @@ export type CreateOrganizationInput = z.input<typeof createOrganizationSchema>;
 
 export const updateOrganizationStatusSchema = z.object({
   status: z.enum(['active', 'suspended', 'archived']).optional(),
-  subscriptionPlan: z.enum(['trial', 'starter', 'growth', 'enterprise']).optional(),
-  subscriptionStatus: z.enum(['trialing', 'active', 'past_due', 'cancelled']).optional(),
   maxBranches: z.number().int().min(1).max(1000).nullish(),
   /** Features switched off for this salon (the rest are on). */
   disabledFeatures: z.array(z.enum(FEATURE_KEYS as [FeatureKey, ...FeatureKey[]])).max(50).optional(),
 });
+
+/** The platform moves a salon between the free trial and the paid plan, or changes when either ends. */
+export const changePlanSchema = z.object({
+  plan: z.enum(PLANS),
+  /** The last day of the trial or of the paid period. */
+  endsOn: zDate,
+  /** For the record, e.g. "Paid ₹2,499 by UPI, ref 1234". */
+  note: optionalText(300),
+});
+export type ChangePlanInput = z.input<typeof changePlanSchema>;
+
+/** Screens the platform hides from one role of a salon (the rest are shown). */
+export const roleScreensSchema = z.object({
+  hiddenScreens: z.array(z.enum(SCREEN_KEYS as [ScreenKey, ...ScreenKey[]])).max(100),
+});
+
+/** The platform's list of salons, narrowed by plan or by what needs attention. */
+export const PLATFORM_ORG_FILTERS = ['all', 'trial', 'paid', 'attention', 'suspended', 'archived'] as const;
+export type PlatformOrgFilter = (typeof PLATFORM_ORG_FILTERS)[number];
+export const platformOrgListQuery = paginationQuery.extend({ filter: z.enum(PLATFORM_ORG_FILTERS).default('all') });
 
 export const organizationProfileSchema = z.object({
   name: zName,

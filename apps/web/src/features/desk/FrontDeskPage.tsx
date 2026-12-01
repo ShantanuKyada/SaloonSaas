@@ -12,7 +12,7 @@ import { SalonNowTiles, StaffNowList } from '@/features/dashboards/LiveStatus';
 import { useQuickActions } from '@/features/quick/QuickActions';
 import { TeamRequests } from './TeamRequests';
 import { api } from '@/lib/api';
-import { useCan, useFeature, useUser } from '@/lib/auth';
+import { useCan, useScreen, useFeature, useUser } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtTime, greeting, todayIn } from '@/lib/format';
 import { useNow } from '@/lib/hooks';
@@ -23,6 +23,7 @@ type Live = SalonNow & { branchId: string; branchName: string };
 export function Component() {
   const user = useUser();
   const can = useCan();
+  const shown = useScreen();
   const walkInBoard = useFeature()('walk_ins');
   const quick = useQuickActions();
   const { branchId, branch, timezone } = useBranch();
@@ -45,7 +46,7 @@ export function Component() {
 
   const quickTiles: Array<{ label: string; icon: React.ReactNode; run: () => void; show: boolean; hotkey: string; tone: string }> = [
     { label: 'New appointment', icon: <CalendarPlus className="size-6" />, run: () => quick.newAppointment(), show: can('appointments.create'), hotkey: 'N', tone: 'bg-primary text-primary-fg' },
-    { label: 'Walk-in', icon: <DoorOpen className="size-6" />, run: () => quick.walkIn(), show: can('walkins.manage'), hotkey: 'W', tone: 'bg-surface text-fg border border-line' },
+    { label: 'Walk-in', icon: <DoorOpen className="size-6" />, run: () => quick.walkIn(), show: (can('walkins.manage') && shown('walk_ins')), hotkey: 'W', tone: 'bg-surface text-fg border border-line' },
     { label: 'New customer', icon: <UserPlus className="size-6" />, run: () => quick.newCustomer(), show: can('customers.create'), hotkey: '', tone: 'bg-surface text-fg border border-line' },
   ];
 
@@ -61,8 +62,8 @@ export function Component() {
             <span className="flex w-full items-center justify-between text-sm font-semibold">{t.label}{t.hotkey && <kbd className="hidden rounded border border-current/30 px-1.5 text-[10px] opacity-70 lg:block">{t.hotkey}</kbd>}</span>
           </button>
         ))}
-        {can('billing.create') && <QuickLink to="/billing/new" icon={<Receipt className="size-6" />} label="Create bill" hotkey="B" />}
-        {can('payments.collect') && <QuickLink to="/billing/collect" icon={<Wallet className="size-6" />} label="Collect payment" hotkey="P" />}
+        {(can('billing.create') && shown('new_bill')) && <QuickLink to="/billing/new" icon={<Receipt className="size-6" />} label="Create bill" hotkey="B" />}
+        {(can('payments.collect') && shown('collect_payment')) && <QuickLink to="/billing/collect" icon={<Wallet className="size-6" />} label="Collect payment" hotkey="P" />}
         {can('appointments.view') && <QuickLink to="/appointments/calendar" icon={<CalendarDays className="size-6" />} label="Today’s schedule" />}
         <button type="button" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))} className="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-dashed border-line-strong bg-surface-2 p-4 text-left text-muted md:col-span-3 xl:col-span-2">
           <Search className="size-6" aria-hidden />
@@ -75,7 +76,7 @@ export function Component() {
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-5">
-          {toBill.length > 0 && can('billing.create') && (
+          {toBill.length > 0 && (can('billing.create') && shown('new_bill')) && (
             <Card className="border-warning/40 bg-warning-soft/40">
               <CardHeader title={`${toBill.length} finished ${toBill.length === 1 ? 'service' : 'services'} waiting to be billed`} description="One tap to create the bill with the services already filled in." />
               <ul className="divide-y divide-line">

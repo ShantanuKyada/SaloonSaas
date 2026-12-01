@@ -195,14 +195,37 @@ The same private link (sent with every confirmation, desk bookings too) also sho
 
 Moving a booking and booking again need online booking to be on (*Settings → Booking*). Links stop working after 180 days.
 
-## SalonOS platform team: features and support mode
+## SalonOS platform team: plans, features, screens and support mode
 
-The SalonOS team can switch whole parts of SalonOS on or off for a salon (online booking, customer self-service, repeating
-appointments, walk-ins, packages, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears for
-everyone in that salon, owner included; opening one of its pages says *This part of SalonOS is switched off for your salon*.
+Sign in as the platform administrator. Two pages: **Dashboard** and **Salons**.
 
-To help a salon, the team can open it in **support mode**: the salon's own screens, as its owner sees them, for up to an hour.
-Everything done in support mode appears in the salon's activity log as *SalonOS platform team*, marked *(platform support)*.
+**Plans.** Every new salon starts on a **free trial of two months**. After that it moves to the **paid plan**, which runs
+until a date you set. On a salon's page, **Plan** tab: choose *Free trial* or *Paid*, tap a preset (+7 days, +14 days,
++1 month for a trial; 1, 3, 6 or 12 months paid) or pick the last day, add a note for your records (e.g. *Paid ₹2,499 by
+UPI*), and save. Extending a trial, moving to paid and renewing are all done here, and each change is listed under *Plan
+history*.
+
+**Dashboard.** How many salons, how many on the free trial and how many paid, users, branches, customers and bookings,
+and **Needs attention**: every trial or paid plan ending in the next 14 days or already ended (ended first), with the
+owner's phone and email to call. Each number opens the matching list on **Salons** (*Free trial*, *Paid*, *Needs
+attention*, *Suspended*, *Archived*).
+
+The salon's owner sees a notice on their dashboard from 14 days before the trial or paid plan ends, and after it ends.
+Nothing is switched off automatically when a plan ends: you decide whether to extend, renew or suspend the salon
+(*Overview* tab, *Salon is active*).
+
+**Features.** Switch whole parts of SalonOS on or off for a salon (online booking, customer self-service, repeating
+appointments, walk-ins, packages, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears
+for everyone in that salon, owner included; opening one of its pages says *This part of SalonOS is switched off for your
+salon*.
+
+**Screens by role.** A grid of every screen against every role of that salon. Untick a screen to hide it from that role:
+it leaves their menu, its page shows *This screen is not available for your role*, and its shortcuts and quick buttons
+go too. A dash means the role's permissions never allow that screen; *Feature off* means the whole feature is switched off.
+
+**Support mode.** To help a salon, open it in **support mode** (button on the salon's page): the salon's own screens, as
+its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *SalonOS
+platform team*, marked *(platform support)*. The **History** tab lists everything the platform team did in that salon.
 
 ## When something does not work
 
