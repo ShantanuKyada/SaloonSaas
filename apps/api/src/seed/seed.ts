@@ -403,6 +403,12 @@ for (let i = 0; i < punches.length; i += 400) {
 }
 log(`  ${punches.length} punches recorded`);
 
+log('Chairs and stations');
+// Set after the history above, and roomy for the demo team, so they show the screen without refusing demo bookings.
+const hairServices = SERVICES.filter((s) => s.category === 'Hair').map((s) => serviceId.get(s.code)!);
+must(await owner.post('/resources').send({ name: 'Hair chair', quantities: [{ branchId: branchId.RJT, quantity: 4 }, { branchId: branchId.AMD, quantity: 3 }], serviceIds: hairServices }), 'hair chairs');
+must(await owner.post('/resources').send({ name: 'Facial bed', quantities: [{ branchId: branchId.RJT, quantity: 2 }, { branchId: branchId.AMD, quantity: 2 }], serviceIds: ['FACE', 'CLNP', 'DTAN'].map((c) => serviceId.get(c)!) }), 'facial beds');
+
 log('Refreshing customer statistics');
 const org = await withSystem((tx) => tx.selectFrom('organizations').select('id').where('code', '=', 'glow').executeTakeFirstOrThrow());
 for (const c of customers) await withSystem((tx) => refreshCustomerStats(tx, org.id, c.id));

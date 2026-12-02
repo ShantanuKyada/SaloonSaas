@@ -216,3 +216,11 @@
   pointer-events: auto;
   z-index: 100;
 }
+
+/* Toast text dark enough to read on its tinted background (WCAG AA, 4.5:1) in the light theme. */
+[data-sonner-toaster][data-theme='light'] [data-sonner-toast][data-rich-colors='true'] {
+  --success-text: #166534;
+  --error-text: #b91c1c;
+  --info-text: #1d4ed8;
+  --warning-text: #92400e;
+}

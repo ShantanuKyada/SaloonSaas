@@ -214,11 +214,21 @@ export interface ServiceDto {
   allBranches: boolean;
   branches: Array<{ branchId: string; priceOverride: number | null }>;
   expertiseIds: string[];
+  /** The kind of chair or station the service needs (null: none). */
+  resourceTypeId: string | null;
   onlineBookable: boolean;
   sortOrder: number;
   status: string;
   qualifiedStaffCount: number;
   bookingsLast30Days?: number;
+}
+
+/** A kind of chair or station, how many each branch has (missing: no limit) and the services that need it. */
+export interface ResourceTypeDto {
+  id: string;
+  name: string;
+  quantities: Array<{ branchId: string; quantity: number }>;
+  serviceIds: string[];
 }
 
 export interface StaffListItem {

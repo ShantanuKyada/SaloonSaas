@@ -59,6 +59,7 @@ export const NAV: NavGroup[] = [
       { label: 'Services', to: '/services', screen: 'services', any: ['services.view'], end: true },
       { label: 'Categories', to: '/services/categories', screen: 'categories', any: ['services.manage'] },
       { label: 'Expertise', to: '/services/expertise', screen: 'expertise', any: ['services.manage'] },
+      { label: 'Chairs & stations', to: '/services/stations', screen: 'stations', any: ['services.manage'] },
       { label: 'Packages & combos', to: '/services/packages', screen: 'packages', any: ['packages.manage'] },
       { label: 'Offers', to: '/services/offers', screen: 'offers', any: ['offers.manage'] },
     ],
