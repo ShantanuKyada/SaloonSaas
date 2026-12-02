@@ -26,6 +26,14 @@ describe('wording', () => {
     for (const preset of Object.values(INDUSTRY_PRESETS)) expect(Object.keys(preset.wording).sort()).toEqual([...WORDING_KEYS].sort());
   });
 
+  it('each industry has its own words, and its key matches', () => {
+    expect(wordingFor('clinic').clients).toBe('Patients');
+    expect(wordingFor('law_firm').providers).toBe('Lawyers');
+    expect(wordingFor('consultancy').locations).toBe('Offices');
+    expect(wordingFor('general').resources).toBe('Resources');
+    for (const [key, preset] of Object.entries(INDUSTRY_PRESETS)) expect(preset.industry).toBe(key);
+  });
+
   it('an unknown industry falls back to the Salon preset', () => {
     expect(wordingFor('spaceship')).toBe(INDUSTRY_PRESETS.salon.wording);
   });

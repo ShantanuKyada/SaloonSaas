@@ -150,6 +150,16 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
 * **Settings:** appointment slot length, booking window, tax and rounding, bill numbering, reminders and quiet hours, what team
   members can see, and **Connections** for WhatsApp, email, SMS and attendance machines (keys are stored encrypted and never
   shown again).
+* **Settings → Branding:** make the app look and sound like your business.
+  * **Logo and browser tab icon:** upload a PNG, JPEG or WebP image up to 512 KB (SVG files are not accepted). The logo
+    shows at the top of the menu for everyone on your team and on your online booking page; the icon shows on the
+    browser tab. *Replace* or *Remove* at any time.
+  * **Colours:** type or pick your brand colour. The app works out the light and dark shades itself. A colour too pale
+    for white button text is refused, with the reason (*too faint*). *Use the AMS colour* goes back to the product's own.
+    Choose whether the app opens light, dark or as each device prefers; anyone can still switch in their account menu.
+  * **Words:** your industry's words fill each box (for a salon: Customers, Team members, Branches …). Type your own to
+    change one, say *Guests* instead of *Customers*; empty a box to go back. The menu and page titles change for
+    everyone straight away. The industry itself is set by the AMS team.
 
 ## Everyone: two-step sign-in (a code from your phone)
 
@@ -246,6 +256,12 @@ business*.
 **Screens by role.** A grid of every screen against every role of that salon. Untick a screen to hide it from that role:
 it leaves their menu, its page shows *This screen is not available for your role*, and its shortcuts and quick buttons
 go too. A dash means the role's permissions never allow that screen; *Feature off* means the whole feature is switched off.
+
+**Industry.** Each business uses one industry's words: *Salon*, *Clinic* (Patients, Practitioners, Treatments,
+Rooms, Locations), *Law firm* (Clients, Lawyers, Consultation types, Meeting rooms, Offices), *Consultancy* (Clients,
+Consultants, Session types, Offices) or *Other business* (Clients, Staff members, Services, Resources, Locations). Choose
+it when you add the business (*Add a business*), or change it on the business's page (*Overview → Industry*). Words the
+business changed itself (Settings → Branding) are kept. The change is listed under *History*.
 
 **Support mode.** To help a salon, open it in **support mode** (button on the salon's page): the salon's own screens, as
 its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *AMS

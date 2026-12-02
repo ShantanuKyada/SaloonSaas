@@ -1,4 +1,4 @@
-import { createOrganizationSchema, SUBSCRIPTION_STATE_LABELS, TRIAL_MONTHS, type SubscriptionInfo, type SubscriptionState } from '@salon/shared';
+import { createOrganizationSchema, INDUSTRIES, INDUSTRY_PRESETS, SUBSCRIPTION_STATE_LABELS, TRIAL_MONTHS, type SubscriptionInfo, type SubscriptionState } from '@salon/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -29,6 +29,7 @@ export interface OrgRow { id: string; code: string; name: string; email: string 
 export interface RoleRow { id: string; key: string; name: string; isSystem: boolean; hiddenScreens: string[]; userCount: number; permissions: string[] }
 export interface OrgDetail {
   id: string; code: string; name: string; email: string | null; phone: string | null; status: string; timezone: string; createdAt: string; onboardingCompletedAt: string | null; maxBranches: number | null; disabledFeatures: string[]; taxId: string | null; contactPerson: string | null;
+  industry: string; wording: Record<string, string>;
   subscription: SubscriptionInfo;
   branches: Array<{ id: string; code: string; name: string; city: string | null; status: string }>;
   owners: Array<{ id: string; fullName: string; email: string | null; phone: string | null; lastLoginAt: string | null; status: string }>;
@@ -67,13 +68,13 @@ export function addMonths(date: string, months: number): string {
 export function CreateSalonDrawer({ onClose, onCreated }: { onClose: () => void; onCreated?: (id: string) => void }) {
   const client = useQueryClient();
   const today = todayIn(PLATFORM_TZ);
-  const [v, setV] = useState({ name: '', code: '', email: '', phone: '', timezone: 'Asia/Kolkata', plan: 'trial', paidUntil: addMonths(today, 1), ownerName: '', ownerEmail: '', ownerPhone: '', ownerPassword: '', branchName: '', branchCode: '', branchCity: '' });
+  const [v, setV] = useState({ industry: 'salon', name: '', code: '', email: '', phone: '', timezone: 'Asia/Kolkata', plan: 'trial', paidUntil: addMonths(today, 1), ownerName: '', ownerEmail: '', ownerPhone: '', ownerPassword: '', branchName: '', branchCode: '', branchCity: '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const set = (p: Partial<typeof v>) => { setV((x) => ({ ...x, ...p })); setErrors({}); setError(null); };
   const save = useMutation({
     mutationFn: () => {
-      const parsed = createOrganizationSchema.safeParse({ name: v.name, code: v.code, email: v.email, phone: v.phone, timezone: v.timezone, subscriptionPlan: v.plan, paidUntil: v.plan === 'paid' ? v.paidUntil : undefined, owner: { fullName: v.ownerName, email: v.ownerEmail, phone: v.ownerPhone, password: v.ownerPassword }, firstBranch: { name: v.branchName || v.name, code: v.branchCode, city: v.branchCity } });
+      const parsed = createOrganizationSchema.safeParse({ industry: v.industry, name: v.name, code: v.code, email: v.email, phone: v.phone, timezone: v.timezone, subscriptionPlan: v.plan, paidUntil: v.plan === 'paid' ? v.paidUntil : undefined, owner: { fullName: v.ownerName, email: v.ownerEmail, phone: v.ownerPhone, password: v.ownerPassword }, firstBranch: { name: v.branchName || v.name, code: v.branchCode, city: v.branchCity } });
       if (!parsed.success) {
         const errs: Record<string, string> = {};
         const map: Record<string, string> = { 'owner.fullName': 'ownerName', 'owner.email': 'ownerEmail', 'owner.phone': 'ownerPhone', 'owner.password': 'ownerPassword', 'firstBranch.name': 'branchName', 'firstBranch.code': 'branchCode', subscriptionPlan: 'plan' };
@@ -83,16 +84,19 @@ export function CreateSalonDrawer({ onClose, onCreated }: { onClose: () => void;
       }
       return api.post<{ organizationId: string }>('/platform/organizations', parsed.data);
     },
-    onSuccess: (r) => { void client.invalidateQueries({ queryKey: ['platform'] }); toast.success('Salon created. The owner can sign in now and will be asked to choose a new password.'); onCreated?.(r.organizationId); onClose(); },
+    onSuccess: (r) => { void client.invalidateQueries({ queryKey: ['platform'] }); toast.success('Business created. The owner can sign in now and will be asked to choose a new password.'); onCreated?.(r.organizationId); onClose(); },
     onError: (e) => { if (e instanceof ApiError) setErrors((x) => ({ ...x, ...Object.fromEntries(Object.entries(e.fieldErrors).map(([k, m]) => [k, m])) })); setError(e instanceof Error && !(e instanceof ApiError) ? e.message : friendlyError(e).message); },
   });
   return (
-    <Drawer open onOpenChange={(o) => !o && onClose()} title="Add a salon" description="Creates the salon, its owner login and the first branch." size="lg" persistent footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Create salon</Button></>}>
+    <Drawer open onOpenChange={(o) => !o && onClose()} title="Add a business" description="Creates the business, its owner login and the first branch." size="lg" persistent footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>Create business</Button></>}>
       <div className="space-y-5">
         <FormError message={error} />
-        <section className="grid gap-4 sm:grid-cols-2" aria-label="Salon">
-          <h3 className="text-sm font-semibold sm:col-span-2">Salon</h3>
-          <Field label="Salon name" required error={errors.name}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value, code: v.code || e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) })} /></Field>
+        <section className="grid gap-4 sm:grid-cols-2" aria-label="Business">
+          <h3 className="text-sm font-semibold sm:col-span-2">Business</h3>
+          <Field label="Industry" error={errors.industry} hint={`Sets the words the app uses: ${INDUSTRY_PRESETS[v.industry as keyof typeof INDUSTRY_PRESETS].wording.clients}, ${INDUSTRY_PRESETS[v.industry as keyof typeof INDUSTRY_PRESETS].wording.locations} …`} className="sm:col-span-2">
+            <Select value={v.industry} onChange={(e) => set({ industry: e.target.value })}>{INDUSTRIES.map((i) => <option key={i} value={i}>{INDUSTRY_PRESETS[i].label}</option>)}</Select>
+          </Field>
+          <Field label="Business name" required error={errors.name}><Input autoFocus value={v.name} onChange={(e) => set({ name: e.target.value, code: v.code || e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) })} /></Field>
           <Field label="Web code" required error={errors.code} hint="Used in the online booking address."><Input value={v.code} onChange={(e) => set({ code: e.target.value.toLowerCase() })} /></Field>
           <Field label="Email" optional error={errors.email}><Input type="email" value={v.email} onChange={(e) => set({ email: e.target.value })} /></Field>
           <Field label="Phone" optional error={errors.phone}><Input type="tel" value={v.phone} onChange={(e) => set({ phone: e.target.value })} /></Field>
@@ -121,7 +125,7 @@ export function CreateSalonDrawer({ onClose, onCreated }: { onClose: () => void;
         </section>
         <section className="grid gap-4 sm:grid-cols-3" aria-label="First branch">
           <h3 className="text-sm font-semibold sm:col-span-3">First branch</h3>
-          <Field label="Branch name" error={errors.branchName} hint="Defaults to the salon name."><Input value={v.branchName} onChange={(e) => set({ branchName: e.target.value })} /></Field>
+          <Field label="Branch name" error={errors.branchName} hint="Defaults to the business name."><Input value={v.branchName} onChange={(e) => set({ branchName: e.target.value })} /></Field>
           <Field label="Branch code" required error={errors.branchCode} hint="2–10 letters or numbers."><Input className="uppercase" value={v.branchCode} onChange={(e) => set({ branchCode: e.target.value.toUpperCase() })} /></Field>
           <Field label="City" optional><Input value={v.branchCity} onChange={(e) => set({ branchCity: e.target.value })} /></Field>
         </section>

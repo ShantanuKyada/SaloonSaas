@@ -1,5 +1,6 @@
 import type { SubscriptionInfo } from './subscription.js';
-import type { Industry } from './wording.js';
+import type { ThemeMode } from './theme.js';
+import type { Industry, WordingKey } from './wording.js';
 // Response DTOs returned by the API. Money is minor units; instants are ISO-8601 UTC strings; dates are YYYY-MM-DD.
 import type {
   AppointmentSource,
@@ -38,9 +39,15 @@ export interface OrganizationSummary {
   timezone: string;
   country: string;
   taxLabel: string;
+  /** The uploaded logo and favicon (addresses on this API), or null for the product's own. */
   logoUrl: string | null;
+  faviconUrl: string | null;
   /** Which industry's words the app uses for this business (see INDUSTRY_PRESETS). */
   industry: Industry;
+  /** The words this business changed itself; `wordingFor(industry, wording)` gives the full set. */
+  wording: Partial<Record<WordingKey, string>>;
+  /** The brand colour (null: the product's), and light, dark or the device's setting for anyone who has not picked one in the app. */
+  theme: { primary: string | null; mode: ThemeMode };
   onboardingCompleted: boolean;
   /** Features the platform has switched off for this salon (see FEATURES). */
   disabledFeatures: string[];

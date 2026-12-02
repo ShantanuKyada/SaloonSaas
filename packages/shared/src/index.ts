@@ -10,6 +10,7 @@ export * from './phone.js';
 export * from './appointment-status.js';
 export * from './errors.js';
 export * from './templates.js';
+export * from './theme.js';
 export * from './wording.js';
 export * from './schemas/common.js';
 export * from './schemas/admin.js';

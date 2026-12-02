@@ -38,11 +38,19 @@ export function paged<T>(rows: T[], total: number, page: number, pageSize: numbe
   return new Paged(rows, { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
 }
 
+export interface FileOptions {
+  /** Show it in the browser (an image) instead of downloading it. */
+  inline?: boolean;
+  /** Defaults to no-store: exports hold private data. */
+  cacheControl?: string;
+}
+
 export class FileResponse {
   constructor(
     readonly filename: string,
     readonly contentType: string,
     readonly body: string | Buffer,
+    readonly options: FileOptions = {},
   ) {}
 }
 
@@ -167,8 +175,8 @@ export function createRouter(basePath: string, tag: string) {
         res.status(200).json({ success: true, data: result.rows, meta: result.meta });
       } else if (result instanceof FileResponse) {
         res.setHeader('Content-Type', result.contentType);
-        res.setHeader('Content-Disposition', `attachment; filename="${result.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Disposition', `${result.options.inline ? 'inline' : 'attachment'}; filename="${result.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+        res.setHeader('Cache-Control', result.options.cacheControl ?? 'no-store');
         res.status(200).send(result.body);
       } else {
         res.status(options.status ?? (method === 'post' ? 201 : 200)).json({ success: true, data: result });

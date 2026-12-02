@@ -1,4 +1,4 @@
-import { DEFAULT_TEMPLATES, ROLE_TEMPLATES, TRIAL_MONTHS, type createOrganizationSchema } from '@salon/shared';
+import { DEFAULT_TEMPLATES, INDUSTRY_PRESETS, ROLE_TEMPLATES, TRIAL_MONTHS, type createOrganizationSchema } from '@salon/shared';
 import { DateTime } from 'luxon';
 import type { z } from 'zod';
 import { audit } from '../../core/audit.js';
@@ -67,6 +67,8 @@ export async function provisionOrganization(tx: Tx, input: ProvisionInput, actor
       currency: input.currency,
       timezone: input.timezone,
       taxId: input.taxId,
+      industry: input.industry,
+      presetVersion: INDUSTRY_PRESETS[input.industry].version,
       subscriptionPlan: input.subscriptionPlan,
       subscriptionStatus: input.subscriptionPlan === 'trial' ? 'trialing' : 'active',
       // The free trial runs for TRIAL_MONTHS from today; a salon paid from the start runs to its paid-until day.

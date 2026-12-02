@@ -13,6 +13,7 @@ import { BRAND, lc, needsAttention, screenForPath, SCREENS } from '@salon/shared
 import { fmtDay } from '@/lib/format';
 import { visibleNav } from './nav';
 import { BranchProvider, useBranch } from '@/lib/branch';
+import { useBusinessLook } from '@/lib/branding';
 import { useHotkeys, useTheme } from '@/lib/hooks';
 import { cn, initials } from '@/lib/utils';
 import { GlobalSearch } from './GlobalSearch';
@@ -75,11 +76,12 @@ function BranchSelector() {
 function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const can = useCan();
   const shown = useScreen();
+  const w = useWording();
   // Only the keys that work for this person (the same checks as the key handler below).
   const rows = ([
     ['N', 'New appointment', can('appointments.create')],
     ['W', 'Walk-in', (can('walkins.manage') && shown('walk_ins'))],
-    ['C', 'Find a customer', can('customers.view')],
+    ['C', `Find a ${lc(w.client)}`, can('customers.view')],
     ['B', 'Create bill', (can('billing.create') && shown('new_bill'))],
     ['P', 'Collect payment', (can('payments.collect') && shown('collect_payment'))],
     ['/', 'Search anything', true],
@@ -118,12 +120,13 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
   const shown = useScreen();
   const quick = useQuickActions();
   const navigate = useNavigate();
-  const [theme, toggleTheme] = useTheme();
+  const [theme, toggleTheme] = useTheme(user.organization?.theme.mode);
+  const w = useWording();
 
   const newItems = [
     { label: 'New appointment', icon: <CalendarPlus className="size-4" />, onSelect: () => quick.newAppointment(), hidden: !can('appointments.create'), hint: 'N' },
     { label: 'Walk-in', icon: <DoorOpen className="size-4" />, onSelect: () => quick.walkIn(), hidden: !(can('walkins.manage') && shown('walk_ins')), hint: 'W' },
-    { label: 'Add customer', icon: <UserPlus className="size-4" />, onSelect: () => quick.newCustomer(), hidden: !can('customers.create') },
+    { label: `Add ${lc(w.client)}`, icon: <UserPlus className="size-4" />, onSelect: () => quick.newCustomer(), hidden: !can('customers.create') },
     { label: 'Create bill', icon: <Receipt className="size-4" />, onSelect: () => navigate('/billing/new'), hidden: !(can('billing.create') && shown('new_bill')), hint: 'B' },
     { label: 'Collect payment', icon: <Wallet className="size-4" />, onSelect: () => navigate('/billing/collect'), hidden: !(can('payments.collect') && shown('collect_payment')), hint: 'P' },
   ];
@@ -139,7 +142,7 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
       {can(['customers.view', 'appointments.view', 'billing.view']) && (
         <button type="button" onClick={onSearch} className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 text-sm text-muted hover:border-line-strong md:flex">
           <Search className="size-4" />
-          <span className="flex-1 text-left">Find a customer…</span>
+          <span className="flex-1 text-left">Find a {lc(w.client)}…</span>
           <kbd className="rounded border border-line px-1.5 text-[11px]">/</kbd>
         </button>
       )}
@@ -291,6 +294,8 @@ function OnboardingBanner() {
 }
 
 function Shell() {
+  // The business's colour and browser tab icon, while someone works in it.
+  useBusinessLook();
   const can = useCan();
   const shown = useScreen();
   const quick = useQuickActions();

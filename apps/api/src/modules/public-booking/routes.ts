@@ -44,7 +44,7 @@ async function salonByCode(code: string) {
     tx
       .selectFrom('organizations as o')
       .innerJoin('organizationSettings as s', 's.organizationId', 'o.id')
-      .select(['o.id', 'o.name', 'o.status', 'o.currency', 'o.disabledFeatures', 's.onlineBookingEnabled'])
+      .select(['o.id', 'o.name', 'o.status', 'o.currency', 'o.logoUrl', 'o.themePrimary', 'o.disabledFeatures', 's.onlineBookingEnabled'])
       .where('o.code', '=', code.toLowerCase())
       .executeTakeFirst(),
   );
@@ -63,7 +63,7 @@ r.get('/:code', { summary: 'Salon, bookable branches and services', auth: 'publi
     const branches = await t.selectFrom('branches').select(['id', 'name', 'addressLine1', 'city', 'phone', 'timezone']).where('organizationId', '=', org.id).where('status', '=', 'active').orderBy('name').execute();
     const services = (await loadServices(t, org.id, {})).filter((s) => s.onlineBookable);
     return {
-      salon: { name: org.name, currency: org.currency },
+      salon: { name: org.name, currency: org.currency, logoUrl: org.logoUrl, themePrimary: org.themePrimary },
       branches,
       services: services.map((s) => ({ id: s.id, name: s.name, description: s.description, category: s.categoryName, durationMinutes: s.durationMinutes, price: s.price, allBranches: s.allBranches, branchIds: s.branches.map((b) => b.branchId) })),
     };
