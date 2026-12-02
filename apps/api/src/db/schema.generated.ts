@@ -289,6 +289,7 @@ export interface CustomerPackages {
   packageId: string;
   pricePaid: Int8;
   purchasedAt: Generated<Timestamp>;
+  startsAt: Timestamp | null;
   status: Generated<string>;
   updatedAt: Generated<Timestamp>;
 }
@@ -474,6 +475,27 @@ export interface LedgerEntries {
   sourceType: string;
 }
 
+export interface MembershipRewardGrants {
+  customerPackageId: string;
+  customerPackageItemId: string;
+  grantedAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  quantity: number;
+  rewardId: string | null;
+  spendThreshold: Int8;
+}
+
+export interface MembershipRewards {
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  packageId: string;
+  quantity: number;
+  serviceId: string;
+  spendThreshold: Int8;
+}
+
 export interface Notifications {
   attempts: Generated<number>;
   body: string;
@@ -541,6 +563,12 @@ export interface OfferCustomers {
   customerId: string;
   offerId: string;
   organizationId: string;
+}
+
+export interface OfferMembershipPlans {
+  offerId: string;
+  organizationId: string;
+  packageId: string;
 }
 
 export interface OfferRedemptions {
@@ -706,7 +734,9 @@ export interface Packages {
   customerSegment: Generated<string>;
   description: string | null;
   id: Generated<string>;
+  kind: Generated<string>;
   maxPerCustomer: number | null;
+  memberOfferId: string | null;
   name: string;
   organizationId: string;
   price: Int8;
@@ -1105,11 +1135,14 @@ export interface DB {
   jobState: JobState;
   ledgerAdjustments: LedgerAdjustments;
   ledgerEntries: LedgerEntries;
+  membershipRewardGrants: MembershipRewardGrants;
+  membershipRewards: MembershipRewards;
   notifications: Notifications;
   notificationTemplates: NotificationTemplates;
   offerBranches: OfferBranches;
   offerCategories: OfferCategories;
   offerCustomers: OfferCustomers;
+  offerMembershipPlans: OfferMembershipPlans;
   offerRedemptions: OfferRedemptions;
   offers: Offers;
   offerServices: OfferServices;

@@ -17,6 +17,7 @@ export const FEATURES = {
   customer_portal: { label: 'Customer self-service', description: 'From their private link, customers see their upcoming and past visits and book again.', permissions: [] },
   walk_ins: { label: 'Walk-in queue', description: 'The walk-in board and adding walk-ins at the desk.', permissions: ['walkins.manage'] },
   packages: { label: 'Packages and combos', description: 'Selling packages and combos, and managing them.', permissions: ['packages.manage'] },
+  memberships: { label: 'Memberships', description: 'Selling memberships with member discounts, free services and spend rewards, and managing the plans.', permissions: [] },
   offers: { label: 'Offers', description: 'Discount offers applied on bills, and managing them.', permissions: ['offers.manage'] },
   campaigns: { label: 'Campaigns', description: 'Sending offers and news to customer groups.', permissions: ['campaigns.manage'] },
   attendance: { label: 'Attendance', description: 'Punches from attendance machines, corrections and attendance reports.', permissions: ['attendance.view', 'attendance.manage'] },

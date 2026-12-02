@@ -17,14 +17,15 @@ const offers = createRouter('/offers', 'Offers & packages');
 async function offerDto(tx: Tx, orgId: string, id: string, today: string) {
   const o = await tx.selectFrom('offers').selectAll().where('organizationId', '=', orgId).where('id', '=', id).executeTakeFirst();
   if (!o) throw notFound('Offer');
-  const [services, categories, branches, customers] = await Promise.all([
+  const [services, categories, branches, customers, plans] = await Promise.all([
     tx.selectFrom('offerServices').select('serviceId').where('offerId', '=', id).execute(),
     tx.selectFrom('offerCategories').select('categoryId').where('offerId', '=', id).execute(),
     tx.selectFrom('offerBranches').select('branchId').where('offerId', '=', id).execute(),
     tx.selectFrom('offerCustomers as oc').innerJoin('customers as c', 'c.id', 'oc.customerId').select(['c.id', 'c.fullName']).where('oc.offerId', '=', id).execute(),
+    tx.selectFrom('offerMembershipPlans').select('packageId').where('offerId', '=', id).execute(),
   ]);
   const state = o.status === 'archived' ? 'archived' : o.status !== 'active' ? 'inactive' : today < o.validFrom ? 'scheduled' : today > o.validTo ? 'expired' : o.usageLimitTotal !== null && o.usageCount >= o.usageLimitTotal ? 'used_up' : 'running';
-  return { ...o, state, serviceIds: services.map((s) => s.serviceId), categoryIds: categories.map((c) => c.categoryId), branchIds: branches.map((b) => b.branchId), customers };
+  return { ...o, state, serviceIds: services.map((s) => s.serviceId), categoryIds: categories.map((c) => c.categoryId), branchIds: branches.map((b) => b.branchId), customers, membershipPlanIds: plans.map((p) => p.packageId) };
 }
 
 async function writeOfferRelations(tx: Tx, orgId: string, id: string, body: OfferOut): Promise<void> {
@@ -33,12 +34,24 @@ async function writeOfferRelations(tx: Tx, orgId: string, id: string, body: Offe
     tx.deleteFrom('offerCategories').where('offerId', '=', id).execute(),
     tx.deleteFrom('offerBranches').where('offerId', '=', id).execute(),
     tx.deleteFrom('offerCustomers').where('offerId', '=', id).execute(),
+    tx.deleteFrom('offerMembershipPlans').where('offerId', '=', id).execute(),
   ]);
   const unique = (ids: string[]) => [...new Set(ids)];
   if (['services', 'combo'].includes(body.appliesTo) && body.serviceIds.length) await tx.insertInto('offerServices').values(unique(body.serviceIds).map((serviceId) => ({ organizationId: orgId, offerId: id, serviceId }))).execute();
   if (body.appliesTo === 'categories' && body.categoryIds.length) await tx.insertInto('offerCategories').values(unique(body.categoryIds).map((categoryId) => ({ organizationId: orgId, offerId: id, categoryId }))).execute();
   if (!body.allBranches && body.branchIds.length) await tx.insertInto('offerBranches').values(unique(body.branchIds).map((branchId) => ({ organizationId: orgId, offerId: id, branchId }))).execute();
   if (body.eligibility === 'specific_customers' && body.customerIds.length) await tx.insertInto('offerCustomers').values(unique(body.customerIds).map((customerId) => ({ organizationId: orgId, offerId: id, customerId }))).execute();
+  if (body.eligibility === 'members' && body.membershipPlanIds.length) {
+    const plans = await tx.selectFrom('packages').select('id').where('organizationId', '=', orgId).where('kind', '=', 'membership').where('id', 'in', unique(body.membershipPlanIds)).execute();
+    if (plans.length !== unique(body.membershipPlanIds).length) throw new AppError(400, 'VALIDATION_ERROR', 'One of the chosen membership plans could not be found.', { issues: [{ path: 'membershipPlanIds', message: 'Not found' }] });
+    await tx.insertInto('offerMembershipPlans').values(plans.map((p) => ({ organizationId: orgId, offerId: id, packageId: p.id }))).execute();
+  }
+}
+
+/** A membership plan's member discount is changed with the plan, so the two never disagree. */
+async function refuseMemberOffer(tx: Tx, offerId: string): Promise<void> {
+  const plan = await tx.selectFrom('packages').select('name').where('memberOfferId', '=', offerId).executeTakeFirst();
+  if (plan) throw new AppError(409, 'CONFLICT', `This is the member discount of the ${plan.name} membership. Change it under Services → Memberships.`);
 }
 
 const offerColumns = (b: OfferOut) => ({
@@ -100,6 +113,7 @@ offers.put('/:id', { summary: 'Edit an offer (past redemptions are unaffected)',
     const orgId = requireOrgId(auth);
     const today = todayIn((await loadOrg(t, orgId)).timezone);
     const before = await offerDto(t, orgId, params.id!, today);
+    await refuseMemberOffer(t, params.id!);
     if (body.usageLimitTotal != null && body.usageLimitTotal < before.usageCount) throw new AppError(400, 'VALIDATION_ERROR', `This offer has already been used ${before.usageCount} times; the limit cannot be lower.`);
     await t.updateTable('offers').set({ ...offerColumns(body), updatedAt: new Date() }).where('organizationId', '=', orgId).where('id', '=', params.id!).execute();
     await writeOfferRelations(t, orgId, params.id!, body);
@@ -110,6 +124,7 @@ offers.put('/:id', { summary: 'Edit an offer (past redemptions are unaffected)',
 
 offers.delete('/:id', { summary: 'Archive an offer', permissions: ['offers.manage'], status: 204 }, async ({ tx, auth, params }) =>
   tx(async (t) => {
+    await refuseMemberOffer(t, params.id!);
     const row = await t.updateTable('offers').set({ status: 'archived' }).where('organizationId', '=', requireOrgId(auth)).where('id', '=', params.id!).returning(['id', 'name']).executeTakeFirst();
     if (!row) throw notFound('Offer');
     await audit(t, auth, { action: 'offer.archived', entityType: 'offer', entityId: row.id, summary: `Offer "${row.name}" archived` });
@@ -184,7 +199,7 @@ packages.get('/', { summary: 'Packages and combos with whether each is on sale t
   tx(async (t) => {
     const orgId = requireOrgId(auth);
     const today = await orgToday(t, orgId);
-    const ids = await t.selectFrom('packages').select('id').where('organizationId', '=', orgId).where('status', query.archived === 'true' ? '=' : '!=', 'archived').orderBy('name').execute();
+    const ids = await t.selectFrom('packages').select('id').where('organizationId', '=', orgId).where('kind', '=', 'package').where('status', query.archived === 'true' ? '=' : '!=', 'archived').orderBy('name').execute();
     return Promise.all(ids.map((p) => packageDto(t, orgId, p.id, today)));
   }),
 );
@@ -211,6 +226,7 @@ packages.put('/:id', { summary: 'Edit a package (customers who already bought it
     const orgId = requireOrgId(auth);
     const today = await orgToday(t, orgId);
     const before = await packageDto(t, orgId, params.id!, today);
+    if (before.kind === 'membership') throw new AppError(409, 'CONFLICT', 'This is a membership plan. Change it under Services → Memberships.');
     if (body.saleLimitTotal != null && body.saleLimitTotal < before.soldCount) throw new AppError(400, 'VALIDATION_ERROR', `${before.soldCount} have already been sold; the limit cannot be lower.`);
     await t.updateTable('packages').set({ ...packageColumns(body), updatedAt: new Date() }).where('organizationId', '=', orgId).where('id', '=', params.id!).execute();
     await writePackageRelations(t, orgId, params.id!, body);
@@ -221,7 +237,7 @@ packages.put('/:id', { summary: 'Edit a package (customers who already bought it
 
 packages.delete('/:id', { summary: 'Archive a package', permissions: ['packages.manage'], status: 204 }, async ({ tx, auth, params }) =>
   tx(async (t) => {
-    const row = await t.updateTable('packages').set({ status: 'archived' }).where('organizationId', '=', requireOrgId(auth)).where('id', '=', params.id!).returning(['id', 'name']).executeTakeFirst();
+    const row = await t.updateTable('packages').set({ status: 'archived' }).where('organizationId', '=', requireOrgId(auth)).where('id', '=', params.id!).where('kind', '=', 'package').returning(['id', 'name']).executeTakeFirst();
     if (!row) throw notFound('Package');
     await audit(t, auth, { action: 'package.archived', entityType: 'package', entityId: row.id, summary: `Package "${row.name}" archived` });
     return undefined;
@@ -231,7 +247,7 @@ packages.delete('/:id', { summary: 'Archive a package', permissions: ['packages.
 packages.post('/:id/restore', { summary: 'Bring back an archived package (on sale again within its dates)', permissions: ['packages.manage'], status: 200 }, async ({ tx, auth, params }) =>
   tx(async (t) => {
     const orgId = requireOrgId(auth);
-    const row = await t.updateTable('packages').set({ status: 'active', updatedAt: new Date() }).where('organizationId', '=', orgId).where('id', '=', params.id!).where('status', '=', 'archived').returning(['id', 'name']).executeTakeFirst();
+    const row = await t.updateTable('packages').set({ status: 'active', updatedAt: new Date() }).where('organizationId', '=', orgId).where('id', '=', params.id!).where('kind', '=', 'package').where('status', '=', 'archived').returning(['id', 'name']).executeTakeFirst();
     if (!row) throw notFound('Archived package');
     await audit(t, auth, { action: 'package.restored', entityType: 'package', entityId: row.id, summary: `Package "${row.name}" restored` });
     return packageDto(t, orgId, row.id, await orgToday(t, orgId));
@@ -247,11 +263,12 @@ customerPackages.get('/:id/packages', { summary: 'Packages owned by a customer w
     let q = t
       .selectFrom('customerPackages as cp')
       .innerJoin('packages as p', 'p.id', 'cp.packageId')
-      .select(['cp.id', 'cp.packageId', 'p.name as packageName', 'cp.purchasedAt', 'cp.expiresAt', 'cp.status', 'cp.pricePaid'])
+      .select(['cp.id', 'cp.packageId', 'p.name as packageName', 'p.kind', 'cp.purchasedAt', 'cp.startsAt', 'cp.expiresAt', 'cp.status', 'cp.pricePaid'])
       .where('cp.organizationId', '=', orgId)
       .where('cp.customerId', '=', params.id!)
       .orderBy('cp.expiresAt');
-    if (query.activeOnly === 'true') q = q.where('cp.status', '=', 'active').where('cp.expiresAt', '>', new Date());
+    // Usable now: a renewal waiting to start is left out.
+    if (query.activeOnly === 'true') q = q.where('cp.status', '=', 'active').where('cp.expiresAt', '>', new Date()).where((eb) => eb(eb.fn.coalesce('cp.startsAt', 'cp.purchasedAt'), '<=', new Date()));
     const pkgs = await q.execute();
     if (!pkgs.length) return [];
     let iq = t
@@ -266,7 +283,9 @@ customerPackages.get('/:id/packages', { summary: 'Packages owned by a customer w
         id: p.id,
         packageId: p.packageId,
         packageName: p.packageName,
+        kind: p.kind as 'package' | 'membership',
         purchasedAt: p.purchasedAt.toISOString(),
+        startsAt: (p.startsAt ?? p.purchasedAt).toISOString(),
         expiresAt: p.expiresAt.toISOString(),
         status: p.status,
         pricePaid: p.pricePaid,

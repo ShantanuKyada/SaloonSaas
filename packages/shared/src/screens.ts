@@ -27,6 +27,7 @@ export const SCREENS = {
   expertise: { label: 'Expertise', group: 'Services', paths: ['/services/expertise'] },
   stations: { label: 'Chairs & stations', group: 'Services', paths: ['/services/stations'] },
   packages: { label: 'Packages & combos', group: 'Services', paths: ['/services/packages'] },
+  memberships: { label: 'Memberships', group: 'Services', paths: ['/services/memberships'] },
   offers: { label: 'Offers', group: 'Services', paths: ['/services/offers'] },
   team: { label: 'Team members', group: 'Team', paths: ['/staff'] },
   schedules: { label: 'Schedules & leave', group: 'Team', paths: ['/staff/schedule'] },

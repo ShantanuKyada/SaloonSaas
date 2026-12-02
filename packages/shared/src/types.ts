@@ -599,11 +599,68 @@ export interface CustomerPackageDto {
   id: string;
   packageId: string;
   packageName: string;
+  /** A membership's free services are used like a package's sessions. */
+  kind: 'package' | 'membership';
   purchasedAt: string;
+  /** When it can be used: a renewal starts when the current membership ends. */
+  startsAt: string;
   expiresAt: string;
   status: string;
   pricePaid: number;
   items: Array<{ id: string; serviceId: string; serviceName: string; quantityTotal: number; quantityUsed: number; remaining: number }>;
+}
+
+// ───────────── Memberships ─────────────
+export interface MembershipPlanDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  price: number;
+  taxRateBp: number | null;
+  months: number;
+  validityDays: number;
+  /** Member discount on services (basis points); null when there is none. */
+  discountBp: number | null;
+  memberOfferId: string | null;
+  items: Array<{ serviceId: string; serviceName: string; quantity: number; servicePrice: number }>;
+  rewards: Array<{ id: string; spendThreshold: number; serviceId: string; serviceName: string; quantity: number }>;
+  allBranches: boolean;
+  branchIds: string[];
+  saleLimitTotal: number | null;
+  soldCount: number;
+  status: 'active' | 'inactive' | 'archived';
+  activeMembers: number;
+}
+
+export interface MemberRowDto {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  planId: string;
+  planName: string;
+  startsAt: string;
+  expiresAt: string;
+  /** current: running now; renewal: bought ahead, starts later; ended / cancelled. */
+  state: 'current' | 'renewal' | 'ended' | 'cancelled';
+  spend: number;
+}
+
+/** A customer's running membership: what it gives them and what they have used. */
+export interface CustomerMembershipDto {
+  id: string;
+  planId: string;
+  planName: string;
+  startsAt: string;
+  expiresAt: string;
+  discountBp: number | null;
+  /** Billed during this membership (memberships and packages bought are not counted). */
+  spend: number;
+  freeServices: Array<{ id: string; serviceId: string; serviceName: string; total: number; remaining: number }>;
+  rewards: Array<{ spendThreshold: number; serviceName: string; quantity: number; unlocked: boolean }>;
+  nextReward: { spendThreshold: number; serviceName: string; quantity: number; toGo: number } | null;
+  renewal: { planName: string; startsAt: string; expiresAt: string } | null;
 }
 
 // ───────────── Notifications ─────────────

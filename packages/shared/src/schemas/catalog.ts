@@ -219,6 +219,8 @@ export const offerSchema = z
     loyaltyMinSpend: zMoney.nullish(),
     birthdayWindowDays: z.number().int().min(0).max(31).default(7),
     customerIds: z.array(zId).default([]),
+    /** With eligibility "members": members of these plans (none: members of any plan). */
+    membershipPlanIds: z.array(zId).default([]),
     validFrom: zDate,
     validTo: zDate,
     validWeekdays: z.array(zWeekday).max(7).nullish(),
@@ -281,6 +283,44 @@ export const packageSchema = z
   .refine((v) => !v.saleStartsOn || !v.saleEndsOn || v.saleEndsOn >= v.saleStartsOn, { message: 'The last day of sale must be on or after the first', path: ['saleEndsOn'] })
   .refine((v) => v.allBranches || v.branchIds.length > 0, { message: 'Choose at least one branch', path: ['branchIds'] });
 export type PackageInput = z.input<typeof packageSchema>;
+
+// ───────────── Memberships ─────────────
+/** How long a membership lasts, in months; stored as days (a month counts as 30 days, a year as 365). */
+export const MEMBERSHIP_MONTHS = [1, 3, 6, 12, 24] as const;
+export function membershipDays(months: number): number {
+  return months % 12 === 0 ? (months / 12) * 365 : months * 30;
+}
+export function membershipMonths(days: number): number {
+  return days % 365 === 0 ? (days / 365) * 12 : Math.max(1, Math.round(days / 30));
+}
+
+/**
+ * A membership plan: a price for a time, with perks for members — a discount on services, free services included,
+ * and more free services unlocked by spending during the membership.
+ */
+export const membershipPlanSchema = z
+  .object({
+    code: zCode,
+    name: zName,
+    description: optionalText(1000),
+    price: zMoney,
+    taxRateBp: zBasisPoints.nullish(),
+    months: z.number().int().min(1).max(36),
+    /** Member discount on services, in basis points (1000 = 10%). Null or 0: none. */
+    discountBp: z.number().int().min(0).max(10000).nullish(),
+    items: z.array(z.object({ serviceId: zId, quantity: z.number().int().min(1).max(100) })).max(30).default([]),
+    rewards: z
+      .array(z.object({ id: zId.optional(), spendThreshold: zMoney.refine((v) => v > 0, 'Enter an amount'), serviceId: zId, quantity: z.number().int().min(1).max(20) }))
+      .max(10)
+      .default([]),
+    allBranches: z.boolean().default(true),
+    branchIds: z.array(zId).default([]),
+    saleLimitTotal: z.number().int().min(1).nullish(),
+    status: z.enum(['active', 'inactive', 'archived']).default('active'),
+  })
+  .refine((v) => new Set(v.items.map((i) => i.serviceId)).size === v.items.length, { message: 'Each service can appear only once — increase its quantity instead', path: ['items'] })
+  .refine((v) => v.allBranches || v.branchIds.length > 0, { message: 'Choose at least one branch', path: ['branchIds'] });
+export type MembershipPlanInput = z.input<typeof membershipPlanSchema>;
 
 /** Whether a package can be sold today (see the API's packageState). */
 export const PACKAGE_STATES = ['on_sale', 'scheduled', 'ended', 'sold_out', 'paused', 'archived'] as const;

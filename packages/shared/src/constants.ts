@@ -259,7 +259,7 @@ export const OFFER_DISCOUNT_TYPES = ['percentage', 'flat'] as const;
 export type OfferDiscountType = (typeof OFFER_DISCOUNT_TYPES)[number];
 export const OFFER_SCOPES = ['all_services', 'services', 'categories', 'combo'] as const;
 export type OfferScope = (typeof OFFER_SCOPES)[number];
-export const OFFER_ELIGIBILITY = ['all', 'first_visit', 'birthday', 'loyalty', 'specific_customers'] as const;
+export const OFFER_ELIGIBILITY = ['all', 'first_visit', 'birthday', 'loyalty', 'specific_customers', 'members'] as const;
 export type OfferEligibility = (typeof OFFER_ELIGIBILITY)[number];
 export const OFFER_ELIGIBILITY_LABELS: Record<OfferEligibility, string> = {
   all: 'All customers',
@@ -267,6 +267,7 @@ export const OFFER_ELIGIBILITY_LABELS: Record<OfferEligibility, string> = {
   birthday: 'Birthday week',
   loyalty: 'Loyal customers',
   specific_customers: 'Selected customers',
+  members: 'Members only',
 };
 
 export const PACKAGE_SEGMENTS = ['all', 'new_customers', 'existing_customers'] as const;

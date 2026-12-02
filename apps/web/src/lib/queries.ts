@@ -1,4 +1,4 @@
-import type { AppointmentDto, CustomerDetail, ResourceTypeDto, ServiceDto, StaffListItem } from '@salon/shared';
+import type { AppointmentDto, CustomerDetail, CustomerMembershipDto, MembershipPlanDto, ResourceTypeDto, ServiceDto, StaffListItem } from '@salon/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -20,6 +20,8 @@ export const qk = {
   branchesFull: ['branches-full'] as const,
   offers: ['offers'] as const,
   packages: ['packages'] as const,
+  memberships: ['memberships'] as const,
+  customerMembership: (id: string) => ['memberships', 'customer', id] as const,
 };
 
 export function useServices(branchId?: string, opts: { popular?: boolean; includeInactive?: boolean } = {}) {
@@ -62,4 +64,14 @@ export function useAppointment(id: string | undefined) {
 export type ServiceLookup = Map<string, ServiceDto>;
 export function toLookup(services: ServiceDto[] | undefined): ServiceLookup {
   return new Map((services ?? []).map((s) => [s.id, s]));
+}
+
+/** Membership plans on sale (and paused ones), cheapest first. */
+export function useMembershipPlans(enabled = true) {
+  return useQuery({ queryKey: [...qk.memberships, 'plans'], queryFn: () => api.get<MembershipPlanDto[]>('/memberships/plans'), staleTime: 60_000, enabled });
+}
+
+/** The customer's running membership, or null when they are not a member. */
+export function useCustomerMembership(customerId: string | null | undefined, enabled = true) {
+  return useQuery({ queryKey: qk.customerMembership(customerId ?? ''), queryFn: () => api.get<CustomerMembershipDto | null>(`/memberships/customers/${customerId}`), enabled: !!customerId && enabled, staleTime: 30_000 });
 }

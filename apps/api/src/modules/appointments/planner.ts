@@ -77,6 +77,7 @@ export async function checkPackagesBought(
   for (const id of ids) {
     const pkg = pkgs.find((p) => p.id === id);
     if (!pkg) throw new AppError(404, 'NOT_FOUND', 'Package not found.');
+    if (pkg.kind === 'membership') throw new AppError(422, 'PACKAGE_UNAVAILABLE', `"${pkg.name}" is a membership. Sell it on the bill.`);
     if (o.checkSale) await assertPackageSellable(tx, o.orgId, o.branchId, o.customerId, o.date, pkg, false);
     const used = new Map<string, number>();
     for (const item of items.filter((i) => i.buyPackageId === id)) {
@@ -119,12 +120,12 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
   // Package lines: lock the balance row so concurrent bookings cannot overspend a package.
   const packageIds = [...new Set(items.map((i) => i.customerPackageItemId).filter((v): v is string => !!v))];
   const reserved = new Map<string, number>();
-  const packageInfo = new Map<string, { serviceId: string; expiresAt: number }>();
+  const packageInfo = new Map<string, { serviceId: string; startsAt: number | null; expiresAt: number }>();
   for (const pid of packageIds) {
     const row = await tx
       .selectFrom('customerPackageItems as cpi')
       .innerJoin('customerPackages as cp', 'cp.id', 'cpi.customerPackageId')
-      .select(['cpi.id', 'cpi.serviceId', 'cpi.quantityTotal', 'cpi.quantityUsed', 'cp.customerId', 'cp.status', 'cp.expiresAt', 'cp.branchId'])
+      .select(['cpi.id', 'cpi.serviceId', 'cpi.quantityTotal', 'cpi.quantityUsed', 'cp.customerId', 'cp.status', 'cp.startsAt', 'cp.expiresAt', 'cp.branchId'])
       .where('cpi.organizationId', '=', o.orgId)
       .where('cpi.id', '=', pid)
       .forUpdate()
@@ -140,7 +141,7 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
     // Items already invoiced consumed quantity_used; count only bookings that have not been billed yet.
     const pending = await q.where((eb) => eb.not(eb.exists(eb.selectFrom('invoiceItems as ii').select('ii.id').whereRef('ii.appointmentItemId', '=', 'appointmentItems.id')))).executeTakeFirstOrThrow();
     reserved.set(pid, row.quantityTotal - row.quantityUsed - pending.n);
-    packageInfo.set(pid, { serviceId: row.serviceId, expiresAt: row.expiresAt.getTime() });
+    packageInfo.set(pid, { serviceId: row.serviceId, startsAt: row.startsAt?.getTime() ?? null, expiresAt: row.expiresAt.getTime() });
   }
 
   for (const [index, item] of items.entries()) {
@@ -184,6 +185,7 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
       const pkg = packageInfo.get(item.customerPackageItemId)!;
       if (pkg.serviceId !== item.serviceId) throw new AppError(422, 'PACKAGE_UNAVAILABLE', 'This package item is for a different service.');
       if (pkg.expiresAt < start) throw new AppError(422, 'PACKAGE_UNAVAILABLE', 'This package expires before the appointment date.');
+      if (pkg.startsAt !== null && pkg.startsAt > start) throw new AppError(422, 'PACKAGE_UNAVAILABLE', `This membership starts on ${fmtDate(pkg.startsAt)}; its free services can be booked from then.`);
       price = 0;
     }
     if (item.buyPackageId) price = 0; // paid by the package sold on the visit's bill

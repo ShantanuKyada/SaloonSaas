@@ -157,3 +157,9 @@ export function deltaPercent(value: number, previous: number | null): number | n
   if (previous === null || previous === 0) return null;
   return Math.round(((value - previous) / previous) * 100);
 }
+
+/** How long a membership lasts: "1 month", "6 months", "1 year", "2 years". */
+export function monthsLabel(months: number): string {
+  if (months % 12 === 0) return months === 12 ? '1 year' : `${months / 12} years`;
+  return months === 1 ? '1 month' : `${months} months`;
+}

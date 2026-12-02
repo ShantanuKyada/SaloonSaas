@@ -144,7 +144,7 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
   const packageFor = (serviceId: string) => {
     const now = Date.now();
     for (const p of picked?.packages ?? []) {
-      if (p.status !== 'active' || new Date(p.expiresAt).getTime() < now) continue;
+      if (p.status !== 'active' || new Date(p.expiresAt).getTime() < now || new Date(p.startsAt).getTime() > now) continue;
       const item = p.items.find((i) => i.serviceId === serviceId && i.remaining > 0);
       if (item) return { packageName: p.packageName, itemId: item.id, remaining: item.remaining };
     }

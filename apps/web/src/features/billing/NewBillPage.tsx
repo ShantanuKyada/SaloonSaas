@@ -1,10 +1,11 @@
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type InvoiceDto, type InvoiceLineInput, type InvoicePreview, type PaymentMethod } from '@salon/shared';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CustomerMembershipDto, type InvoiceDto, type InvoiceLineInput, type InvoicePreview, type PaymentMethod } from '@salon/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Gift, Package, Plus, Trash2, Wallet } from 'lucide-react';
+import { Crown, Gift, Package, Plus, Trash2, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Money, useMoney } from '@/components/common/badges';
 import { CustomerPicker, toPicked, useCustomer360, type PickedCustomer } from '@/components/common/CustomerPicker';
+import { MemberCard, renewFrom } from '@/components/common/MemberCard';
 import { ServicePicker } from '@/components/common/ServicePicker';
 import { Button, IconButton } from '@/components/ui/button';
 import { Badge, Card, CardHeader, EmptyState, InlineNotice, PageHeader, Skeleton } from '@/components/ui/display';
@@ -14,10 +15,10 @@ import { api, ApiError, newIdempotencyKey } from '@/lib/api';
 import { useCan, useFeature } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
-import { fmtDay } from '@/lib/format';
+import { fmtDay, monthsLabel } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { sellableAt, usePackages } from '@/lib/packages';
-import { useServices, useStaffList } from '@/lib/queries';
+import { useCustomerMembership, useMembershipPlans, useServices, useStaffList } from '@/lib/queries';
 
 type Line = InvoiceLineInput & { key: string };
 interface PaymentPart {
@@ -48,7 +49,7 @@ export function Component() {
   const [payLater, setPayLater] = useState(false);
   const [useAdvance, setUseAdvance] = useState(false);
   const [override, setOverride] = useState(false);
-  const [adding, setAdding] = useState<null | 'service' | 'package' | 'custom'>(null);
+  const [adding, setAdding] = useState<null | 'service' | 'package' | 'membership' | 'custom'>(null);
   const [autoOfferApplied, setAutoOfferApplied] = useState(false);
   const [manualPay, setManualPay] = useState(false);
 
@@ -61,7 +62,14 @@ export function Component() {
   const services = useServices(billBranch, { popular: true });
   const serviceName = useMemo(() => new Map((services.data ?? []).map((s) => [s.id, s.name])), [services.data]);
   const packages = usePackages();
-  const packageById = useMemo(() => new Map((packages.data ?? []).map((x) => [x.id, x])), [packages.data]);
+  const sellMemberships = featureOn('memberships') && (can('packages.manage') || can('billing.create'));
+  const plans = useMembershipPlans(sellMemberships);
+  const membership = useCustomerMembership(customerId, featureOn('memberships'));
+  // Packages and membership plans sold on this bill, with the services they include.
+  const packageById = useMemo(
+    () => new Map<string, { name: string; items: Array<{ serviceId: string; quantity: number }> }>([...(packages.data ?? []), ...(plans.data ?? [])].map((x) => [x.id, { name: x.name, items: x.items }])),
+    [packages.data, plans.data],
+  );
 
   // Pre-fill from a finished appointment: one tap from "Complete" to a ready bill.
   const draft = useQuery({
@@ -99,14 +107,16 @@ export function Component() {
   const p = preview.data;
   const byKey = new Map((p?.lines ?? []).map((l) => [l.key, l]));
 
-  // Offers flagged "apply automatically" (e.g. first-visit) are pre-selected once, visibly, and can be removed.
+  // Offers flagged "apply automatically" (e.g. first-visit, a member discount) are pre-selected once, visibly, and can
+  // be removed. Only from a preview of the bill as it is now, not one still catching up with the last change.
+  const previewSettled = !!p && !preview.isFetching && !preview.isPlaceholderData && JSON.stringify(debounced) === JSON.stringify(body);
   useEffect(() => {
-    if (p && !autoOfferApplied && !offerId) {
+    if (p && previewSettled && !autoOfferApplied && !offerId) {
       const auto = p.applicableOffers.find((o) => o.autoApply);
       if (auto) setOfferId(auto.id);
       setAutoOfferApplied(true);
     }
-  }, [p, autoOfferApplied, offerId]);
+  }, [p, previewSettled, autoOfferApplied, offerId]);
 
   const grand = p?.grandTotal ?? 0;
   const advanceAvailable = p?.customerAccount.advance ?? 0;
@@ -159,7 +169,7 @@ export function Component() {
   };
   const packageFor = (serviceId: string) => {
     for (const pkg of picked?.packages ?? []) {
-      if (pkg.status !== 'active' || new Date(pkg.expiresAt).getTime() < Date.now()) continue;
+      if (pkg.status !== 'active' || new Date(pkg.expiresAt).getTime() < Date.now() || new Date(pkg.startsAt).getTime() > Date.now()) continue;
       const item = pkg.items.find((i) => i.serviceId === serviceId && i.remaining > 0);
       if (item) return { itemId: item.id, name: pkg.packageName, remaining: item.remaining };
     }
@@ -180,6 +190,7 @@ export function Component() {
               <Field label="Branch" className="mb-3 max-w-64"><Select value={billBranch} onChange={(e) => setBillBranch(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
             )}
             <CustomerPicker value={customerId} onChange={(c) => { setCustomerId(c?.id ?? null); setPicked(c); setOfferId(null); setAutoOfferApplied(false); }} autoFocus={!customerId} />
+            {membership.data && <div className="mt-3"><MemberCard membership={membership.data} compact /></div>}
           </Card>
 
           <Card padded={false}>
@@ -188,6 +199,7 @@ export function Component() {
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => setAdding('service')}>Add service</Button>
                 {featureOn('packages') && (can('packages.manage') || can('billing.create')) ? <Button size="sm" variant="outline" icon={<Package className="size-4" />} onClick={() => setAdding('package')}>Sell package</Button> : null}
+                {sellMemberships && (plans.data?.length ?? 0) > 0 ? <Button size="sm" variant="outline" icon={<Crown className="size-4" />} disabled={!customerId || lines.some((l) => l.type === 'package_sale' && plans.data?.some((x) => x.id === l.packageId))} onClick={() => setAdding('membership')}>Sell membership</Button> : null}
                 <Button size="sm" variant="outline" onClick={() => setAdding('custom')}>Other item</Button>
               </div>
             </div>
@@ -353,6 +365,20 @@ export function Component() {
         </Modal>
       )}
       {adding === 'package' && <PackageModal onClose={() => setAdding(null)} onPick={(packageId) => { setLines((cur) => [...cur, { type: 'package_sale', key: uid(), packageId, quantity: 1 }]); setAdding(null); }} />}
+      {adding === 'membership' && (
+        <MembershipModal
+          branchId={billBranch}
+          customerName={picked?.fullName ?? 'This customer'}
+          current={membership.data ?? null}
+          onClose={() => setAdding(null)}
+          onPick={(packageId) => {
+            setLines((cur) => [...cur, { type: 'package_sale', key: uid(), packageId, quantity: 1 }]);
+            // The member discount applies from this bill: let it be picked up by itself.
+            if (!offerId) setAutoOfferApplied(false);
+            setAdding(null);
+          }}
+        />
+      )}
       {adding === 'custom' && <CustomItemModal onClose={() => setAdding(null)} onAdd={(description, unitPrice) => { setLines((cur) => [...cur, { type: 'custom', key: uid(), description, unitPrice, quantity: 1 }]); setAdding(null); }} />}
     </div>
   );
@@ -385,6 +411,49 @@ function PackageModal({ onClose, onPick }: { onClose: () => void; onPick: (packa
           </li>
         ))}
       </ul>
+    </Modal>
+  );
+}
+
+function MembershipModal({ branchId, customerName, current, onClose, onPick }: { branchId: string; customerName: string; current: CustomerMembershipDto | null; onClose: () => void; onPick: (planId: string) => void }) {
+  const money = useMoney();
+  const { timezone } = useBranch();
+  const q = useMembershipPlans();
+  const sellable = (q.data ?? []).filter((p) => p.status === 'active' && (p.allBranches || p.branchIds.includes(branchId)) && (p.saleLimitTotal === null || p.soldCount < p.saleLimitTotal));
+  const tooEarly = current && !current.renewal && renewFrom(current).getTime() > Date.now();
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Sell a membership" size="lg">
+      {current?.renewal && <InlineNotice tone="info" title="Already renewed">{customerName} has renewed {current.renewal.planName}: it runs from {fmtDay(current.renewal.startsAt, timezone, true)} to {fmtDay(current.renewal.expiresAt, timezone, true)}.</InlineNotice>}
+      {current && !current.renewal && (
+        <div className="mb-3">
+          <InlineNotice tone={tooEarly ? 'warning' : 'info'} title={`${customerName} is a ${current.planName} member until ${fmtDay(current.expiresAt, timezone, true)}`}>
+            {tooEarly ? `A renewal can be sold from ${fmtDay(renewFrom(current).toISOString(), timezone, true)}.` : 'A membership sold now is a renewal: it starts when this one ends.'}
+          </InlineNotice>
+        </div>
+      )}
+      {q.isLoading && <Skeleton className="h-24" />}
+      {q.data && sellable.length === 0 && <EmptyState title="No memberships on sale here" description="Create or switch on plans under Services → Memberships." />}
+      {!current?.renewal && !tooEarly && (
+        <ul className="space-y-3">
+          {sellable.map((p) => (
+            <li key={p.id} className="rounded-xl border border-line p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{p.name} <span className="font-normal text-muted">· {monthsLabel(p.months)}</span></p>
+                  <ul className="text-sm text-muted">
+                    {p.discountBp ? <li>{p.discountBp / 100}% off every service</li> : null}
+                    {p.items.length > 0 && <li>Free: {p.items.map((i) => `${i.quantity} × ${i.serviceName}`).join(', ')}</li>}
+                    {p.rewards.map((r) => <li key={r.id}>Spend {money(r.spendThreshold)}: {r.quantity} × {r.serviceName} free</li>)}
+                  </ul>
+                  {p.description && <p className="mt-1 text-xs text-muted">{p.description}</p>}
+                </div>
+                <p className="font-semibold">{money(p.price)}</p>
+              </div>
+              <Button size="sm" className="mt-3" onClick={() => onPick(p.id)}>{current ? 'Add renewal to bill' : 'Add to bill'}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   );
 }

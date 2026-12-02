@@ -56,7 +56,7 @@ function BranchSelector() {
     <Menu
       trigger={
         <Button variant="outline" size="sm" icon={<Building2 className="size-4" />}>
-          <span className="max-w-32 truncate">{selection === 'all' ? 'All branches' : branch.name}</span>
+          <span className="max-w-20 truncate sm:max-w-32">{selection === 'all' ? 'All branches' : branch.name}</span>
           <span className="sr-only">, choose branch</span>
           <ChevronDown className="size-4" />
         </Button>

@@ -61,6 +61,7 @@ const routes: RouteObject[] = [
             { path: 'services/stations', ...page(() => import('@/features/services/StationsPage'), 'Chairs & stations') },
           ]),
           guarded(['packages.manage'], [{ path: 'services/packages', ...page(() => import('@/features/services/PackagesPage'), 'Packages and combos') }]),
+          guarded(['packages.manage'], [{ path: 'services/memberships', ...page(() => import('@/features/services/MembershipsPage'), 'Memberships') }], undefined, undefined, 'memberships'),
           guarded(['offers.manage'], [{ path: 'services/offers', ...page(() => import('@/features/services/OffersPage'), 'Offers') }]),
 
           // Team

@@ -11,6 +11,8 @@ export interface OfferLine {
   itemType: string;
   serviceId: string | null;
   categoryId: string | null;
+  /** The package or membership a package_sale line sells. */
+  packageId?: string | null;
   gross: number;
 }
 
@@ -42,21 +44,24 @@ interface Relations {
   categories: Set<string>;
   branches: Set<string>;
   customers: Set<string>;
+  plans: Set<string>;
 }
 
 async function loadRelations(tx: Tx, offerIds: string[]): Promise<Map<string, Relations>> {
-  const map = new Map<string, Relations>(offerIds.map((id) => [id, { services: new Set(), categories: new Set(), branches: new Set(), customers: new Set() }]));
+  const map = new Map<string, Relations>(offerIds.map((id) => [id, { services: new Set(), categories: new Set(), branches: new Set(), customers: new Set(), plans: new Set() }]));
   if (!offerIds.length) return map;
-  const [s, c, b, cu] = await Promise.all([
+  const [s, c, b, cu, mp] = await Promise.all([
     tx.selectFrom('offerServices').select(['offerId', 'serviceId']).where('offerId', 'in', offerIds).execute(),
     tx.selectFrom('offerCategories').select(['offerId', 'categoryId']).where('offerId', 'in', offerIds).execute(),
     tx.selectFrom('offerBranches').select(['offerId', 'branchId']).where('offerId', 'in', offerIds).execute(),
     tx.selectFrom('offerCustomers').select(['offerId', 'customerId']).where('offerId', 'in', offerIds).execute(),
+    tx.selectFrom('offerMembershipPlans').select(['offerId', 'packageId']).where('offerId', 'in', offerIds).execute(),
   ]);
   for (const r of s) map.get(r.offerId)!.services.add(r.serviceId);
   for (const r of c) map.get(r.offerId)!.categories.add(r.categoryId);
   for (const r of b) map.get(r.offerId)!.branches.add(r.branchId);
   for (const r of cu) map.get(r.offerId)!.customers.add(r.customerId);
+  for (const r of mp) map.get(r.offerId)!.plans.add(r.packageId);
   return map;
 }
 
@@ -98,6 +103,9 @@ export async function evaluateOffers(tx: Tx, ctx: OfferContext, offers: OfferRow
     .groupBy('offerId')
     .execute();
 
+  // Membership plans the customer is a member of now, or becomes a member of with this bill.
+  const memberOf = offers.some((o) => o.eligibility === 'members') ? await membershipPlansOf(tx, ctx) : new Set<string>();
+
   const serviceLines = ctx.lines.filter((l) => l.itemType === 'service');
   const weekday = isoWeekday(ctx.today);
 
@@ -128,6 +136,9 @@ export async function evaluateOffers(tx: Tx, ctx: OfferContext, offers: OfferRow
       case 'specific_customers':
         if (!rel.customers.has(ctx.customerId)) return fail('This offer is not available for this customer.');
         break;
+      case 'members':
+        if (rel.plans.size ? ![...rel.plans].some((p) => memberOf.has(p)) : memberOf.size === 0) return fail('This offer is only for members.');
+        break;
       default:
         break;
     }
@@ -155,4 +166,22 @@ export async function evaluateOffers(tx: Tx, ctx: OfferContext, offers: OfferRow
     if (estimate <= 0) return fail('This offer would not reduce the bill.');
     return { ok: true, offer, rule, eligibleKeys: eligible.map((l) => l.key), estimated: estimate };
   });
+}
+
+async function membershipPlansOf(tx: Tx, ctx: OfferContext): Promise<Set<string>> {
+  const now = new Date();
+  const owned = await tx
+    .selectFrom('customerPackages as cp')
+    .innerJoin('packages as p', 'p.id', 'cp.packageId')
+    .select('cp.packageId')
+    .where('cp.organizationId', '=', ctx.orgId)
+    .where('cp.customerId', '=', ctx.customerId)
+    .where('p.kind', '=', 'membership')
+    .where('cp.status', 'in', ['active', 'exhausted'])
+    .where((eb) => eb(eb.fn.coalesce('cp.startsAt', 'cp.purchasedAt'), '<=', now))
+    .where('cp.expiresAt', '>', now)
+    .execute();
+  const selling = ctx.lines.flatMap((l) => (l.itemType === 'package_sale' && l.packageId ? [l.packageId] : []));
+  const sold = selling.length ? await tx.selectFrom('packages').select('id as packageId').where('organizationId', '=', ctx.orgId).where('kind', '=', 'membership').where('id', 'in', selling).execute() : [];
+  return new Set([...owned, ...sold].map((r) => r.packageId));
 }

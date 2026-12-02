@@ -376,7 +376,7 @@ r.get('/:id/360', { summary: 'Customer 360° view: history, spend, pending payme
       const pkgs = await t
         .selectFrom('customerPackages as cp')
         .innerJoin('packages as p', 'p.id', 'cp.packageId')
-        .select(['cp.id', 'cp.packageId', 'p.name as packageName', 'cp.purchasedAt', 'cp.expiresAt', 'cp.status', 'cp.pricePaid'])
+        .select(['cp.id', 'cp.packageId', 'p.name as packageName', 'p.kind', 'cp.purchasedAt', 'cp.startsAt', 'cp.expiresAt', 'cp.status', 'cp.pricePaid'])
         .where('cp.organizationId', '=', orgId)
         .where('cp.customerId', '=', id)
         .orderBy('cp.purchasedAt', 'desc')
@@ -394,7 +394,9 @@ r.get('/:id/360', { summary: 'Customer 360° view: history, spend, pending payme
         id: p.id,
         packageId: p.packageId,
         packageName: p.packageName,
+        kind: p.kind as 'package' | 'membership',
         purchasedAt: p.purchasedAt.toISOString(),
+        startsAt: (p.startsAt ?? p.purchasedAt).toISOString(),
         expiresAt: p.expiresAt.toISOString(),
         status: p.status,
         pricePaid: p.pricePaid,

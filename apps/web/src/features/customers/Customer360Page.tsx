@@ -7,17 +7,18 @@ import { toast } from 'sonner';
 import { toastError } from '@/app/providers';
 import { Money, PaymentBadge, StatusBadge, useMoney } from '@/components/common/badges';
 import { useCustomer360 } from '@/components/common/CustomerPicker';
+import { MemberCard } from '@/components/common/MemberCard';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, Card, CardHeader, EmptyState, ErrorState, InlineNotice, PageHeader, Skeleton, StatCard, TabPanel, Tabs } from '@/components/ui/display';
 import { Switch } from '@/components/ui/form';
 import { useConfirm } from '@/components/ui/overlay';
 import { DataTable } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useFeature } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime, fmtDay, relativeDays } from '@/lib/format';
 import { useQuickActions } from '@/features/quick/QuickActions';
-import { qk } from '@/lib/queries';
+import { qk, useCustomerMembership } from '@/lib/queries';
 import CustomerFormModal from './CustomerFormModal';
 
 const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -38,6 +39,7 @@ export function Component() {
   const { timezone } = useBranch();
   const [tab, setTab] = useState('overview');
   const [editing, setEditing] = useState(false);
+  const membership = useCustomerMembership(id, useFeature()('memberships') && can(['billing.view', 'billing.create', 'ledger.view']));
 
   if (q.isLoading) return <div role="status" aria-label="Loading customer" className="space-y-4"><Skeleton className="h-20" /><div className="grid gap-3 md:grid-cols-4"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -78,6 +80,8 @@ export function Component() {
         <Badge tone={customer.marketingConsent ? 'success' : 'neutral'}>{customer.marketingConsent ? 'OK to send offers' : 'No offers (no consent)'}</Badge>
         {customer.contactMasked && <Badge tone="warning">Contact details hidden for your role</Badge>}
       </div>
+
+      {membership.data && <MemberCard membership={membership.data} />}
 
       {can('customers.update') && onlyBasics(customer) && (
         <InlineNotice tone="info" title="Only a name and mobile number so far" action={<Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Add details</Button>}>
@@ -204,8 +208,8 @@ export function Component() {
               <ul className="space-y-4">
                 {c.packages.map((p) => (
                   <li key={p.id}>
-                    <div className="flex items-center justify-between"><p className="font-medium">{p.packageName}</p><Badge tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status}</Badge></div>
-                    <p className="text-xs text-muted">Bought {fmtDay(p.purchasedAt, timezone, true)} · expires {fmtDay(p.expiresAt, timezone, true)}</p>
+                    <div className="flex items-center justify-between gap-2"><p className="font-medium">{p.packageName}{p.kind === 'membership' && <span className="font-normal text-muted"> · membership</span>}</p><Badge tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status}</Badge></div>
+                    <p className="text-xs text-muted">Bought {fmtDay(p.purchasedAt, timezone, true)}{Date.parse(p.startsAt) > Date.parse(p.purchasedAt) + 60_000 ? ` · starts ${fmtDay(p.startsAt, timezone, true)}` : ''} · {Date.parse(p.expiresAt) < Date.now() ? 'ended' : 'ends'} {fmtDay(p.expiresAt, timezone, true)}</p>
                     <ul className="mt-1.5 space-y-0.5 text-sm">{p.items.map((i) => <li key={i.id} className="flex justify-between"><span>{i.serviceName}</span><span className={i.remaining === 0 ? 'text-faint' : 'font-medium'}>{i.remaining} of {i.quantityTotal} left</span></li>)}</ul>
                   </li>
                 ))}

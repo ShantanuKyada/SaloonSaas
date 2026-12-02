@@ -8,6 +8,7 @@ import { addDays } from '../../core/time.js';
 import type { Tx } from '../../db/tenant.js';
 import { addEvent, changeStatus } from '../appointments/service.js';
 import { refreshCustomerStats } from '../customers/service.js';
+import { syncMembershipRewards } from '../memberships/service.js';
 import { allocatePayment, insertPayment, lockCustomerLedger, nextInvoiceNumber, postLedger, queueReceipt, reverseAllocation, type DocContext } from './ledger.js';
 import { resolveInvoice } from './resolve.js';
 
@@ -143,11 +144,22 @@ export async function createInvoice(tx: Tx, auth: AuthContext, input: z.output<t
         .executeTakeFirstOrThrow();
       await tx.insertInto('packageRedemptions').values({ organizationId: orgId, customerPackageItemId: customerPackageItemId!, invoiceId: invoice.id, invoiceItemId: item.id, branchId: r.branch.id, quantity: line.quantity, redeemedBy: auth.userId }).execute();
       const left = await tx.selectFrom('customerPackageItems').select((eb) => eb.fn.sum<number>(eb('quantityTotal', '-', eb.ref('quantityUsed'))).as('left')).where('customerPackageId', '=', used.customerPackageId).executeTakeFirstOrThrow();
-      if (Number(left.left) === 0) await tx.updateTable('customerPackages').set({ status: 'exhausted' }).where('id', '=', used.customerPackageId).execute();
+      // A membership stays a membership when its free services run out (members keep their discount and rewards).
+      if (Number(left.left) === 0) {
+        await tx
+          .updateTable('customerPackages')
+          .set({ status: 'exhausted' })
+          .where('id', '=', used.customerPackageId)
+          .where((eb) => eb.exists(eb.selectFrom('packages').select('packages.id').whereRef('packages.id', '=', 'customerPackages.packageId').where('packages.kind', '=', 'package')))
+          .execute();
+      }
     }
 
     if (line.itemType === 'package_sale') {
-      const pkg = await tx.selectFrom('packages').select(['validityDays']).where('id', '=', line.packageId!).executeTakeFirstOrThrow();
+      const pkg = await tx.selectFrom('packages').select(['validityDays', 'kind']).where('id', '=', line.packageId!).executeTakeFirstOrThrow();
+      // A membership starts with this bill (so it counts towards spend rewards), or when the current one ends.
+      const renewsFrom = r.membershipStarts.get(line.key);
+      const startsAt = pkg.kind === 'membership' ? (renewsFrom ?? invoice.issuedAt) : null;
       const items = await tx.selectFrom('packageItems').select(['serviceId', 'quantity']).where('packageId', '=', line.packageId!).execute();
       const owned = await tx
         .insertInto('customerPackages')
@@ -159,11 +171,12 @@ export async function createInvoice(tx: Tx, auth: AuthContext, input: z.output<t
           invoiceId: invoice.id,
           invoiceItemId: item.id,
           pricePaid: c.total,
-          expiresAt: DateTime.now().plus({ days: pkg.validityDays }).endOf('day').toJSDate(),
+          startsAt,
+          expiresAt: (startsAt ? DateTime.fromJSDate(startsAt) : DateTime.now()).plus({ days: pkg.validityDays }).endOf('day').toJSDate(),
         })
         .returning('id')
         .executeTakeFirstOrThrow();
-      const ownedItems = await tx.insertInto('customerPackageItems').values(items.map((it) => ({ organizationId: orgId, customerPackageId: owned.id, serviceId: it.serviceId, quantityTotal: it.quantity }))).returning(['id', 'serviceId']).execute();
+      const ownedItems = items.length ? await tx.insertInto('customerPackageItems').values(items.map((it) => ({ organizationId: orgId, customerPackageId: owned.id, serviceId: it.serviceId, quantityTotal: it.quantity }))).returning(['id', 'serviceId']).execute() : [];
       soldItems.set(line.key, new Map(ownedItems.map((it) => [it.serviceId, it.id])));
       await tx.updateTable('packages').set((eb) => ({ soldCount: eb('soldCount', '+', 1) })).where('id', '=', line.packageId!).execute();
     }
@@ -194,6 +207,7 @@ export async function createInvoice(tx: Tx, auth: AuthContext, input: z.output<t
     await addEvent(tx, auth, orgId, r.appointment.id, 'billed', { invoiceNumber, grandTotal: grand });
   }
   await refreshCustomerStats(tx, orgId, r.customer.id);
+  await syncMembershipRewards(tx, auth, orgId, r.customer.id, cur);
   if (input.sendReceipt !== false) for (const p of receipts) await queueReceipt(tx, auth, doc, p, r.customer.id);
 
   await audit(tx, auth, {
@@ -376,6 +390,8 @@ export async function voidInvoice(tx: Tx, auth: AuthContext, invoiceId: string, 
     await addEvent(tx, auth, orgId, invoice.appointmentId, 'billed', { voided: invoice.invoiceNumber, reason });
   }
   await refreshCustomerStats(tx, orgId, invoice.customerId);
+  const { currency } = await tx.selectFrom('organizations').select('currency').where('id', '=', orgId).executeTakeFirstOrThrow();
+  await syncMembershipRewards(tx, auth, orgId, invoice.customerId, currency);
   await audit(tx, auth, { action: 'invoice.voided', entityType: 'invoice', entityId: invoiceId, branchId: invoice.branchId, summary: `Bill ${invoice.invoiceNumber} cancelled: ${reason}`, before: { status: 'issued', grandTotal: invoice.grandTotal, amountPaid: invoice.amountPaid }, after: { status: 'void', reason } });
 }
 
