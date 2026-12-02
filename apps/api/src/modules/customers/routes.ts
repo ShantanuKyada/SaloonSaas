@@ -9,6 +9,7 @@ import {
   type Customer360,
   type CustomerListItem,
   type CustomerSearchResult,
+  type CustomValues,
 } from '@salon/shared';
 import { sql } from 'kysely';
 import { z } from 'zod';
@@ -32,6 +33,7 @@ import {
   segmentQuery,
 } from './service.js';
 import { toCsv } from '../../core/csv.js';
+import { customValuesText, parseCustomValues, resolveCustomValues } from '../custom-fields/routes.js';
 
 const r = createRouter('/customers', 'Customers');
 
@@ -534,7 +536,13 @@ r.put('/:id', { summary: 'Edit a customer', permissions: ['customers.update'], b
       const dup = await t.selectFrom('customers').select(['id', 'fullName', 'customerCode']).where('organizationId', '=', orgId).where('mobile', '=', mobile).where('status', '!=', 'archived').where('id', '!=', before.id).executeTakeFirst();
       if (dup) throw new AppError(409, 'DUPLICATE_CUSTOMER', `This mobile number already belongs to ${dup.fullName} (${dup.customerCode}).`, { existing: dup });
     }
-    const { preferences, marketingConsent, creditLimit, ...rest } = body;
+    const { preferences, marketingConsent, creditLimit, customValues: answers, ...rest } = body;
+    // The form sends every answer; answers to archived questions are kept as they were.
+    let customValues: CustomValues | undefined;
+    if (answers !== undefined) {
+      const stored = await t.selectFrom('customers').select(customValuesText().as('json')).where('id', '=', before.id).executeTakeFirstOrThrow();
+      customValues = await resolveCustomValues(t, orgId, 'client', answers, parseCustomValues(stored.json));
+    }
     if (creditLimit !== undefined && !hasPermission(auth, 'billing.override_credit_limit') && !hasPermission(auth, 'ledger.adjust')) {
       throw new AppError(403, 'FORBIDDEN', 'Only a manager can change a credit limit.');
     }
@@ -547,6 +555,7 @@ r.put('/:id', { summary: 'Edit a customer', permissions: ['customers.update'], b
         ...(body.whatsappNumber !== undefined ? { whatsappNumber: optionalPhone(body.whatsappNumber, org.callingCode, 'whatsappNumber') } : {}),
         ...(body.email !== undefined ? { email: body.email?.toLowerCase() ?? null } : {}),
         ...(creditLimit !== undefined ? { creditLimit } : {}),
+        ...(customValues !== undefined ? { customValues: JSON.stringify(customValues) } : {}),
         ...(marketingConsent !== undefined && marketingConsent !== before.marketingConsent ? { marketingConsent, marketingConsentAt: marketingConsent ? new Date() : before.marketingConsentAt } : {}),
       })
       .where('id', '=', before.id)

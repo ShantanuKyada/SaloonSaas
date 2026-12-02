@@ -5,6 +5,7 @@ import {
   type AppointmentStatusInput,
   type CreateAppointmentInput,
   type CreateWalkInInput,
+  type CustomValues,
   type MoveAppointmentInput,
   type UpdateAppointmentInput,
 } from '@salon/shared';
@@ -23,6 +24,7 @@ import { effectiveBuffer, loadDayContext, loadServicesForBranch, loadStaffDays }
 import { cancelAppointmentReminders, queueAppointmentMessages } from './messages.js';
 import { checkPackagesBought, planItems, summarizePlans, type ExistingItem, type ItemPlan } from './planner.js';
 import { bookingChanged, staffStarts } from '../staff-notifications/service.js';
+import { customValuesText, parseCustomValues, resolveCustomValues } from '../custom-fields/routes.js';
 
 const MINUTE = 60_000;
 const BLOCKING: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_service', 'completed'];
@@ -108,6 +110,7 @@ export async function createAppointment(tx: Tx, auth: AuthContext, input: Create
   if (input.items.some((i) => i.startAt && new Date(i.startAt).getTime() > latest)) {
     throw new AppError(422, 'BOOKING_TOO_FAR', `Bookings can be made up to ${settings.maxAdvanceBookingDays} days ahead. Choose an earlier date.`);
   }
+  const customValues = input.customValues ? await resolveCustomValues(tx, orgId, 'appointment', input.customValues) : {};
   const plans = await planItems(tx, input.items, {
     orgId,
     branch,
@@ -136,6 +139,7 @@ export async function createAppointment(tx: Tx, auth: AuthContext, input: Create
       estimatedAmount: sum.estimatedAmount,
       notes: input.notes ?? null,
       internalNotes: input.internalNotes ?? null,
+      customValues: JSON.stringify(customValues),
       createdBy: auth.userId || null,
       updatedBy: auth.userId || null,
     })
@@ -242,6 +246,12 @@ export async function updateAppointment(tx: Tx, auth: AuthContext, id: string, i
   const a = await lockAppointment(tx, auth, orgId, id);
   assertVersion(a, input.version);
   const [branch, settings] = await Promise.all([loadBranch(tx, orgId, a.branchId), loadSettings(tx, orgId)]);
+  // Checked first, so a wrong answer changes nothing else. Answers to archived questions are kept.
+  let customValues: CustomValues | undefined;
+  if (input.customValues !== undefined) {
+    const stored = await tx.selectFrom('appointments').select(customValuesText().as('json')).where('id', '=', id).executeTakeFirstOrThrow();
+    customValues = await resolveCustomValues(tx, orgId, 'appointment', input.customValues, parseCustomValues(stored.json));
+  }
 
   if (input.customerId && input.customerId !== a.customerId) {
     if (a.invoiceId) throw new AppError(409, 'APPOINTMENT_ALREADY_BILLED', 'This appointment has already been billed.');
@@ -263,6 +273,7 @@ export async function updateAppointment(tx: Tx, auth: AuthContext, id: string, i
     .set({
       ...(input.notes !== undefined ? { notes: input.notes } : {}),
       ...(input.internalNotes !== undefined ? { internalNotes: input.internalNotes } : {}),
+      ...(customValues !== undefined ? { customValues: JSON.stringify(customValues) } : {}),
       updatedBy: auth.userId || null,
       version: a.version + 1,
     })

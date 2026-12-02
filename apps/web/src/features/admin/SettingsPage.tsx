@@ -17,6 +17,7 @@ import { withCurrent } from '@/lib/timezones';
 import { useWording } from '@/lib/wording';
 import { BrandingPanel } from './BrandingPanel';
 import { ConnectionsPanel } from './ConnectionsPanel';
+import { CustomFieldsPanel } from './CustomFieldsPanel';
 
 type Settings = Required<OrganizationSettingsInput> & { receiptFooter: string | null };
 type ProfileIn = z.input<typeof organizationProfileSchema>;
@@ -36,7 +37,7 @@ export function Component() {
   const user = useUser();
   const w = useWording();
   const tabs = [
-    ...(can('settings.manage') ? [{ value: 'salon', label: w.business }, { value: 'branding', label: 'Branding' }, { value: 'booking', label: 'Booking' }, { value: 'billing', label: 'Bills and money' }, { value: 'messages', label: 'Reminders' }, { value: 'privacy', label: 'Privacy' }] : []),
+    ...(can('settings.manage') ? [{ value: 'salon', label: w.business }, { value: 'branding', label: 'Branding' }, { value: 'fields', label: 'Custom fields' }, { value: 'booking', label: 'Booking' }, { value: 'billing', label: 'Bills and money' }, { value: 'messages', label: 'Reminders' }, { value: 'privacy', label: 'Privacy' }] : []),
     ...(can('integrations.manage') ? [{ value: 'connections', label: 'Connections' }] : []),
   ];
   const tab = tabs.some((t) => t.value === params.get('tab')) ? params.get('tab')! : tabs[0]?.value ?? 'salon';
@@ -47,6 +48,7 @@ export function Component() {
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
         <TabPanel value="salon"><ProfilePanel /></TabPanel>
         <TabPanel value="branding"><BrandingPanel /></TabPanel>
+        <TabPanel value="fields"><CustomFieldsPanel /></TabPanel>
         <TabPanel value="booking"><BookingPanel /></TabPanel>
         <TabPanel value="billing"><BillingPanel /></TabPanel>
         <TabPanel value="messages"><MessagesPanel /></TabPanel>

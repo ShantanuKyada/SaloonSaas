@@ -1,4 +1,5 @@
 import { walkInStage, type AppointmentDto, type AppointmentItemDto } from '@salon/shared';
+import { customValuesText, parseCustomValues } from '../custom-fields/routes.js';
 import { sql } from 'kysely';
 import type { AuthContext } from '../../core/auth-context.js';
 import { toIso } from '../../core/time.js';
@@ -33,6 +34,7 @@ export async function loadAppointmentDtos(tx: Tx, auth: AuthContext, orgId: stri
       'a.estimatedAmount',
       'a.notes',
       'a.internalNotes',
+      customValuesText('a').as('customValuesJson'),
       'a.arrivedAt',
       'a.checkedInAt',
       'a.serviceStartedAt',
@@ -131,6 +133,7 @@ export async function loadAppointmentDtos(tx: Tx, auth: AuthContext, orgId: stri
         items: lines,
         notes: a.notes,
         internalNotes: a.internalNotes,
+        customValues: parseCustomValues(a.customValuesJson),
         arrivedAt: toIso(a.arrivedAt),
         checkedInAt: toIso(a.checkedInAt),
         serviceStartedAt: toIso(a.serviceStartedAt),

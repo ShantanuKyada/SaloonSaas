@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { Money, useMoney } from '@/components/common/badges';
 import { CustomerPicker, toPicked, useCustomer360, type PickedCustomer } from '@/components/common/CustomerPicker';
+import { checkAnswers, CustomFieldInputs, customFieldErrors, startingAnswers, useCustomFields, type CustomAnswers } from '@/components/common/CustomFields';
 import { PackageChooser, useVisitPackages } from '@/components/common/PackageChooser';
 import { ServicePicker } from '@/components/common/ServicePicker';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,12 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
   const [repeatWeeks, setRepeatWeeks] = useState(0);
   const [repeatTimes, setRepeatTimes] = useState(6);
   const [allowOutside, setAllowOutside] = useState(false);
+  // The business's own fields for appointments (Settings → Custom fields).
+  const customFields = useCustomFields('appointment');
+  const fields = customFields.data ?? [];
+  const [edited, setEdited] = useState<CustomAnswers | null>(null);
+  const answers = edited ?? startingAnswers(fields, undefined);
+  const [answerErrors, setAnswerErrors] = useState<Record<string, string>>({});
 
   const services = useServices(branchId, { popular: true });
   const lookup = useMemo(() => new Map((services.data ?? []).map((s) => [s.id, s])), [services.data]);
@@ -163,7 +170,7 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
           buyPackageId: visitPackages.buyPackage[serviceId],
         };
       });
-      const a = await api.post<AppointmentDto>('/appointments', { branchId, customerId, source, status: confirmed ? 'confirmed' : 'scheduled', notes: notes || null, internalNotes: internalNotes || null, items, notifyCustomer: notify, allowOutsideHours: allowOutside });
+      const a = await api.post<AppointmentDto>('/appointments', { branchId, customerId, source, status: confirmed ? 'confirmed' : 'scheduled', notes: notes || null, internalNotes: internalNotes || null, items, notifyCustomer: notify, allowOutsideHours: allowOutside, customValues: fields.length > 0 ? answers : undefined });
       if (!repeatWeeks) return { a, repeat: null };
       // The booking stands even if the repeats cannot be made; say so rather than fail the whole thing.
       const repeat = await api.post<RepeatResultDto>(`/appointments/${a.id}/repeat`, { everyWeeks: repeatWeeks, times: repeatTimes }).catch((e: unknown) => friendlyError(e).message);
@@ -181,7 +188,14 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
       prefill.onCreated?.(a.id);
       onClose();
     },
+    onError: (e) => setAnswerErrors(customFieldErrors(e)),
   });
+  const confirmBooking = () => {
+    const problems = checkAnswers(fields, answers);
+    setAnswerErrors(problems);
+    if (Object.keys(problems).length === 0) create.mutate();
+  };
+  const answersMissing = Object.keys(answerErrors).length > 0;
 
   const allStaffChosen = serviceIds.every((_, i) => !!staffForLine(i));
   const ready = !!customerId && serviceIds.length > 0 && !!slot && allStaffChosen;
@@ -205,7 +219,9 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
       footer={
         <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 text-sm">
-            {ready && startForSummary && endForSummary ? (
+            {answersMissing ? (
+              <p className="font-medium text-danger">Fill in the highlighted details to book.</p>
+            ) : ready && startForSummary && endForSummary ? (
               <p>
                 <span className="font-semibold text-fg">{picked?.fullName}</span> · {fmtDay(startForSummary, tz)}, {fmtTime(startForSummary, tz)}–{fmtTime(endForSummary, tz)} · {fmtDuration(totalMinutes)} · <span className="font-semibold">{money(estimate)}</span>
               </p>
@@ -215,7 +231,7 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={() => create.mutate()} disabled={!ready} loading={create.isPending} icon={<CalendarCheck className="size-4" />}>
+            <Button onClick={confirmBooking} disabled={!ready} loading={create.isPending} icon={<CalendarCheck className="size-4" />}>
               Confirm booking
             </Button>
           </div>
@@ -326,6 +342,13 @@ export default function NewAppointmentDrawer({ prefill, onClose }: { prefill: Ne
                 <Select value={repeatTimes} onChange={(e) => setRepeatTimes(Number(e.target.value))}>{REPEAT_TIMES.map((n) => <option key={n} value={n}>{n} visits</option>)}</Select>
               </Field>
             )}
+          </section>
+        )}
+
+        {fields.length > 0 && (
+          <section className={SECTION}>
+            <H n={4}>Details</H>
+            <CustomFieldInputs fields={fields} answers={answers} onChange={(next) => { setEdited(next); if (answersMissing) setAnswerErrors(checkAnswers(fields, next)); }} errors={answerErrors} />
           </section>
         )}
 

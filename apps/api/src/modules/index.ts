@@ -9,6 +9,7 @@ import { branchRoutes, holidayRoutes } from './branches/routes.js';
 import { brandAssetRoutes, brandingRoutes } from './branding/routes.js';
 import { categoryRoutes, expertiseRoutes, resourceRoutes, serviceRoutes } from './catalog/routes.js';
 import { customerRoutes, segmentRoutes } from './customers/routes.js';
+import { customFieldRoutes } from './custom-fields/routes.js';
 import { membershipRoutes } from './memberships/routes.js';
 import { customerPackageRoutes, offerRoutes, packageRoutes } from './offers/routes.js';
 import { dashboardRoutes } from './dashboards/routes.js';
@@ -45,6 +46,7 @@ const modules: ModuleRouter[] = [
   meRoutes,
   changeRequestRoutes,
   customerRoutes,
+  customFieldRoutes,
   membershipRoutes,
   segmentRoutes,
   schedulingRoutes,
