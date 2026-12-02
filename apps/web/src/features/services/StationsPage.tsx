@@ -31,6 +31,8 @@ export function Component() {
     onError: toastError,
   });
   const branchName = (id: string) => branches.find((b) => b.id === id)?.name ?? 'Another branch';
+  // Same order as the branch switcher, whatever order the numbers were saved in.
+  const branchOrder = (q: ResourceTypeDto['quantities']) => [...q].sort((a, b) => branches.findIndex((x) => x.id === a.branchId) - branches.findIndex((x) => x.id === b.branchId));
   const serviceNames = (ids: string[]) => (services.data ?? []).filter((s) => ids.includes(s.id)).map((s) => s.name);
 
   return (
@@ -61,7 +63,7 @@ export function Component() {
                     <button type="button" className="min-w-0 flex-1 text-left disabled:cursor-default" disabled={!manage} onClick={() => setEditing(t)}>
                       <p className="font-medium">{t.name}</p>
                       <p className="text-sm text-muted">
-                        {t.quantities.length ? t.quantities.map((x) => `${x.quantity} at ${branchName(x.branchId)}`).join(' · ') : 'No limit set at any branch'}
+                        {t.quantities.length ? branchOrder(t.quantities).map((x) => `${x.quantity} at ${branchName(x.branchId)}`).join(' · ') : 'No limit set at any branch'}
                       </p>
                       <p className="mt-0.5 truncate text-xs text-muted">{names.length ? `Needed by ${names.join(', ')}` : 'No services need it yet'}</p>
                     </button>
