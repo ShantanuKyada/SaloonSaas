@@ -12,7 +12,7 @@ import { PublicFrame } from './PublicFrame';
 import { SlotPicker } from './SlotPicker';
 
 interface SalonInfo {
-  salon: { name: string; currency: string };
+  salon: { name: string; currency: string; logoUrl: string | null; themePrimary: string | null };
   branches: Array<{ id: string; name: string; addressLine1: string | null; city: string | null; phone: string | null; timezone: string }>;
   services: Array<{ id: string; name: string; description: string | null; category: string; durationMinutes: number; price: number; allBranches: boolean; branchIds: string[] }>;
 }
@@ -65,7 +65,7 @@ export function Component() {
   if (done) {
     const manage = (() => { try { return new URL(done.manageLink).pathname; } catch { return done.manageLink; } })();
     return (
-      <PublicFrame title={info.salon.name}>
+      <PublicFrame title={info.salon.name} look={info.salon}>
         <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
           <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-success-soft text-success"><Check className="size-6" aria-hidden /></div>
           <h2 className="text-xl font-semibold">You are booked in</h2>
@@ -85,7 +85,7 @@ export function Component() {
   }
 
   return (
-    <PublicFrame title={info.salon.name} subtitle="Book your appointment online">
+    <PublicFrame title={info.salon.name} subtitle="Book your appointment online" look={info.salon}>
       <ol className="mb-5 flex items-center gap-2 text-sm" aria-label="Progress">
         {STEPS.map((label, i) => <li key={label} aria-current={i === step ? 'step' : undefined} className={cn('flex items-center gap-2', i === step ? 'font-semibold text-fg' : 'text-muted')}><span className={cn('flex size-6 items-center justify-center rounded-full border text-xs', i < step ? 'border-success bg-success text-white' : i === step ? 'border-primary bg-primary text-primary-fg' : 'border-line')}>{i < step ? <Check className="size-3.5" /> : i + 1}</span><span className="max-sm:sr-only">{label}</span>{i < STEPS.length - 1 && <span className="h-px w-6 bg-line" aria-hidden />}</li>)}
       </ol>

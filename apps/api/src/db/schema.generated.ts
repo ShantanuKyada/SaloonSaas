@@ -617,6 +617,15 @@ export interface OfferServices {
   serviceId: string;
 }
 
+export interface OrganizationAssets {
+  contentType: string;
+  data: Buffer;
+  kind: string;
+  organizationId: string;
+  sha256: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface OrganizationIntegrations {
   branchId: string | null;
   config: Generated<Json>;
@@ -649,7 +658,9 @@ export interface Organizations {
   currentPeriodEndsAt: Timestamp | null;
   disabledFeatures: Generated<string[]>;
   email: string | null;
+  faviconUrl: string | null;
   id: Generated<string>;
+  industry: Generated<string>;
   legalName: string | null;
   logoUrl: string | null;
   maxBranches: number | null;
@@ -658,15 +669,19 @@ export interface Organizations {
   onboardingState: Generated<Json>;
   phone: string | null;
   postalCode: string | null;
+  presetVersion: Generated<number>;
   state: string | null;
   status: Generated<string>;
   subscriptionPlan: Generated<string>;
   subscriptionStatus: Generated<string>;
   taxId: string | null;
   taxLabel: Generated<string>;
+  themeMode: Generated<string>;
+  themePrimary: string | null;
   timezone: Generated<string>;
   trialEndsAt: Timestamp | null;
   updatedAt: Generated<Timestamp>;
+  wording: Generated<Json>;
 }
 
 export interface OrganizationSettings {
@@ -1146,6 +1161,7 @@ export interface DB {
   offerRedemptions: OfferRedemptions;
   offers: Offers;
   offerServices: OfferServices;
+  organizationAssets: OrganizationAssets;
   organizationIntegrations: OrganizationIntegrations;
   organizations: Organizations;
   organizationSettings: OrganizationSettings;

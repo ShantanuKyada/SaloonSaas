@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readStored, writeStored } from './storage';
+import type { ThemeMode } from '@salon/shared';
 
 export function useDebounced<T>(value: T, delay = 250): T {
   const [debounced, setDebounced] = useState(value);
@@ -91,12 +92,17 @@ export function useNow(ms = 30_000): number {
   return now;
 }
 
-export function useTheme(): ['light' | 'dark', () => void] {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+/**
+ * Light or dark. Someone's own choice in the app wins; otherwise the business's default (`preferred`), where
+ * 'system' follows the device.
+ */
+export function useTheme(preferred: ThemeMode = 'system'): ['light' | 'dark', () => void] {
+  const [chosen, setChosen] = useState<'light' | 'dark' | null>(() => {
     const stored = readStored('local', 'theme');
-    if (stored === 'dark' || stored === 'light') return stored;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return stored === 'dark' || stored === 'light' ? stored : null;
   });
+  const [device] = useState<'light' | 'dark'>(() => (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  const theme = chosen ?? (preferred === 'system' ? device : preferred);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
@@ -104,7 +110,7 @@ export function useTheme(): ['light' | 'dark', () => void] {
     theme,
     () => {
       const next = theme === 'dark' ? 'light' : 'dark';
-      setTheme(next);
+      setChosen(next);
       writeStored('local', 'theme', next);
     },
   ];

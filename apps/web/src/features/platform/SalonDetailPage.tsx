@@ -1,4 +1,4 @@
-import { FEATURE_KEYS, FEATURES, permissionsOffFor, type SupportTicketDto, SCREEN_KEYS, SCREENS, TRIAL_MONTHS, type FeatureKey, type PlanKey, type ScreenKey, type SessionUser } from '@salon/shared';
+import { FEATURE_KEYS, FEATURES, INDUSTRIES, INDUSTRY_PRESETS, permissionsOffFor, wordingFor, type SupportTicketDto, SCREEN_KEYS, SCREENS, TRIAL_MONTHS, type FeatureKey, type PlanKey, type ScreenKey, type SessionUser } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, LogIn } from 'lucide-react';
 import { useState } from 'react';
@@ -74,6 +74,8 @@ export function Component() {
 
 function OverviewTab({ d, onPlan, update, saving }: { d: OrgDetail; onPlan: () => void; update: (body: Record<string, unknown>) => void; saving: boolean }) {
   const c = d.counts;
+  // This business's own words, so the numbers read the way its people talk (Patients, Lawyers …).
+  const w = wordingFor(d.industry, d.wording);
   return (
     <div className="space-y-5">
       <div className="grid items-start gap-4 lg:grid-cols-3">
@@ -113,10 +115,10 @@ function OverviewTab({ d, onPlan, update, saving }: { d: OrgDetail; onPlan: () =
       </div>
 
       <section aria-label="Usage" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        <StatCard label="Branches" value={c.branches} />
+        <StatCard label={w.locations} value={c.branches} />
         <StatCard label="Users" value={c.users} />
-        <StatCard label="Team members" value={c.staff} />
-        <StatCard label="Customers" value={c.customers.toLocaleString('en-IN')} />
+        <StatCard label={w.providers} value={c.staff} />
+        <StatCard label={w.clients} value={c.customers.toLocaleString('en-IN')} />
         <StatCard label="Bookings (30 days)" value={c.appointmentsLast30Days.toLocaleString('en-IN')} />
         <StatCard label="Billed (30 days)" value={money(c.billedLast30Days)} />
       </section>
@@ -128,6 +130,11 @@ function OverviewTab({ d, onPlan, update, saving }: { d: OrgDetail; onPlan: () =
           <div className="space-y-4">
             {d.status === 'suspended' && <InlineNotice tone="danger" title="This salon is suspended">Nobody from this salon can sign in until it is reactivated.</InlineNotice>}
             {d.status !== 'archived' && <Switch checked={d.status === 'active'} disabled={saving} onCheckedChange={(on) => update({ status: on ? 'active' : 'suspended' })} label="Salon is active" description="Switch off to suspend: all logins are blocked, data is kept." />}
+            <Field label="Industry" hint="Sets the words everyone in this business sees. Words they changed themselves are kept.">
+              <Select value={d.industry} disabled={saving} onChange={(e) => update({ industry: e.target.value })}>
+                {INDUSTRIES.map((i) => <option key={i} value={i}>{INDUSTRY_PRESETS[i].label}</option>)}
+              </Select>
+            </Field>
             <Field label="Branch limit" hint="Empty means unlimited."><Input type="number" min={1} defaultValue={d.maxBranches ?? ''} onBlur={(e) => { const next = e.target.value === '' ? null : Number(e.target.value); if (next !== d.maxBranches) update({ maxBranches: next }); }} /></Field>
           </div>
         </Card>

@@ -12,7 +12,7 @@ const DOMAINS = [
   {
     title: 'Tenancy, users and access control',
     blurb: 'Every tenant-owned table carries `organization_id`; branch-scoped data also carries `branch_id`. Users reach branches through `user_branches` and permissions through their role.',
-    tables: ['organizations', 'organization_settings', 'organization_integrations', 'branches', 'branch_hours', 'holidays', 'users', 'user_branches', 'user_recovery_codes', 'roles', 'role_permissions', 'permissions', 'refresh_tokens'],
+    tables: ['organizations', 'organization_settings', 'organization_integrations', 'organization_assets', 'branches', 'branch_hours', 'holidays', 'users', 'user_branches', 'user_recovery_codes', 'roles', 'role_permissions', 'permissions', 'refresh_tokens'],
   },
   {
     title: 'Services, chairs and stations, packages and offers',

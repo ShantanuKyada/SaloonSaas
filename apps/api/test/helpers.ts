@@ -40,6 +40,7 @@ export async function createTenant(label = 'T'): Promise<Tenant> {
         country: 'IN',
         currency: 'INR',
         timezone: TZ,
+        industry: 'salon',
         subscriptionPlan: 'trial',
         legalName: null,
         contactPerson: null,

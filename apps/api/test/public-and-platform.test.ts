@@ -173,7 +173,7 @@ describe('platform and platform safety', () => {
     expect((await authed(await sign('someone-else')).get('/auth/me')).status).toBe(401);
   });
 
-  it("tells the app which industry's words to use (Salon for every business for now)", async () => {
+  it("tells the app which industry's words to use (Salon unless the platform chose another)", async () => {
     const me = await authed(t.owner.token).get('/auth/me');
     expect(me.body.data.organization.industry).toBe('salon');
   });

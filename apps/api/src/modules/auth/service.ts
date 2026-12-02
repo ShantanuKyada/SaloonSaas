@@ -1,4 +1,4 @@
-import { DEFAULT_INDUSTRY, normalizePhone, subscriptionInfo, type LoginResponse, type MfaChallenge, type SessionUser } from '@salon/shared';
+import { cleanWording, DEFAULT_INDUSTRY, isIndustry, isThemeMode, normalizePhone, subscriptionInfo, type LoginResponse, type MfaChallenge, type SessionUser } from '@salon/shared';
 import { SignJWT } from 'jose';
 import { DateTime } from 'luxon';
 import { env } from '../../config/env.js';
@@ -345,6 +345,11 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
           'o.country',
           'o.taxLabel',
           'o.logoUrl',
+          'o.faviconUrl',
+          'o.industry',
+          'o.wording',
+          'o.themePrimary',
+          'o.themeMode',
           'o.onboardingCompletedAt',
           'o.disabledFeatures',
           'o.subscriptionPlan',
@@ -368,8 +373,10 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
         country: org.country,
         taxLabel: org.taxLabel,
         logoUrl: org.logoUrl,
-        // Every business uses the Salon words until a business's industry is stored (phase 4 of the AMS plan).
-        industry: DEFAULT_INDUSTRY,
+        faviconUrl: org.faviconUrl,
+        industry: isIndustry(org.industry) ? org.industry : DEFAULT_INDUSTRY,
+        wording: cleanWording(org.wording),
+        theme: { primary: org.themePrimary, mode: isThemeMode(org.themeMode) ? org.themeMode : 'system' },
         onboardingCompleted: org.onboardingCompletedAt !== null,
         disabledFeatures: org.disabledFeatures,
         subscription: subscriptionInfo(org.subscriptionPlan, org.trialEndsAt, org.currentPeriodEndsAt),

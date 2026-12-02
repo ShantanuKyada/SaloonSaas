@@ -1,6 +1,8 @@
 import { FEATURE_KEYS, type FeatureKey } from '../features.js';
 import { SCREEN_KEYS, type ScreenKey } from '../screens.js';
 import { PLANS } from '../subscription.js';
+import { THEME_MODES, isUsableBrandColor } from '../theme.js';
+import { INDUSTRIES, WORDING_KEYS, WORDING_MAX_LENGTH, type WordingKey } from '../wording.js';
 import { z } from 'zod';
 import { HOME_SCREENS, INTEGRATION_KINDS, TWO_FACTOR_REQUIREMENTS } from '../constants.js';
 import { ALL_PERMISSIONS } from '../permissions.js';
@@ -95,6 +97,8 @@ export const createOrganizationSchema = z.object({
   currency: z.string().length(3).toUpperCase().default('INR'),
   timezone: timezoneSchema.default('Asia/Kolkata'),
   taxId: optionalText(40),
+  /** Which industry's words the business uses (Customers or Patients, Branches or Offices …). */
+  industry: z.enum(INDUSTRIES).default('salon'),
   /** A new salon starts on the free trial (two months) unless it is paid from the start. */
   subscriptionPlan: z.enum(PLANS).default('trial'),
   /** Paid salons: the last day of the paid period. */
@@ -119,6 +123,8 @@ export const updateOrganizationStatusSchema = z.object({
   maxBranches: z.number().int().min(1).max(1000).nullish(),
   /** Features switched off for this salon (the rest are on). */
   disabledFeatures: z.array(z.enum(FEATURE_KEYS as [FeatureKey, ...FeatureKey[]])).max(50).optional(),
+  /** Switches the business to another industry's words (and that preset's current version). */
+  industry: z.enum(INDUSTRIES).optional(),
 });
 
 /** The platform moves a salon between the free trial and the paid plan, or changes when either ends. */
@@ -155,9 +161,56 @@ export const organizationProfileSchema = z.object({
   taxId: optionalText(40),
   taxLabel: z.string().trim().min(1).max(20).default('GST'),
   timezone: timezoneSchema,
-  logoUrl: z.union([z.url(), z.literal('')]).nullish().transform((v) => (v ? v : null)),
 });
 export type OrganizationProfileInput = z.input<typeof organizationProfileSchema>;
+
+/** One of the business's own words. Blank means "use the industry's word". */
+const wordSchema = z
+  .string()
+  .trim()
+  .max(WORDING_MAX_LENGTH, `Keep it to ${WORDING_MAX_LENGTH} characters`)
+  .regex(/^[^\p{Cc}<>{}]*$/u, 'Use letters, numbers and simple punctuation');
+
+/** The words a business changed; only the ones it filled in are kept. */
+export const wordingOverridesSchema = z
+  .object(Object.fromEntries(WORDING_KEYS.map((key) => [key, wordSchema.optional()])) as Record<WordingKey, z.ZodOptional<typeof wordSchema>>)
+  .strict()
+  .transform((words) => Object.fromEntries(Object.entries(words).filter(([, word]) => word)) as Partial<Record<WordingKey, string>>);
+
+export const brandColorSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^#[0-9a-f]{6}$/, 'Use a colour like #6d28d9')
+  .refine(isUsableBrandColor, 'White text is hard to read on this colour; pick a darker shade');
+
+/** The business's own look and words: Settings → Business → Branding. */
+export const businessBrandingSchema = z.object({
+  wording: wordingOverridesSchema,
+  /** null or blank: the product colour. */
+  themePrimary: z.union([brandColorSchema, z.literal('')]).nullish().transform((v) => v || null),
+  /** How the app opens for someone who has not picked light or dark on their device. */
+  themeMode: z.enum(THEME_MODES),
+});
+export type BusinessBrandingInput = z.input<typeof businessBrandingSchema>;
+
+export const BRAND_IMAGE_KINDS = ['logo', 'favicon'] as const;
+export type BrandImageKind = (typeof BRAND_IMAGE_KINDS)[number];
+/** No SVG: an SVG can carry scripts. */
+export const BRAND_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export type BrandImageType = (typeof BRAND_IMAGE_TYPES)[number];
+export const BRAND_IMAGE_MAX_BYTES = 512 * 1024;
+
+/** An uploaded logo or favicon, base64-encoded (the API checks the bytes really are that kind of image). */
+export const brandImageUploadSchema = z.object({
+  contentType: z.enum(BRAND_IMAGE_TYPES),
+  data: z
+    .string()
+    .min(4)
+    .max(Math.ceil(BRAND_IMAGE_MAX_BYTES / 3) * 4, 'The image is larger than 512 KB')
+    .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'The image could not be read'),
+});
+export type BrandImageUploadInput = z.input<typeof brandImageUploadSchema>;
 
 export const organizationSettingsSchema = z
   .object({

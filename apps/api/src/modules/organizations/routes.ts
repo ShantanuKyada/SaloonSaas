@@ -4,6 +4,7 @@ import {
   createOrganizationSchema,
   ENDING_SOON_DAYS,
   FEATURES,
+  INDUSTRY_PRESETS,
   isFeatureKey,
   isScreenKey,
   needsAttention,
@@ -260,6 +261,8 @@ platform.patch(
           ...(body.status ? { status: body.status } : {}),
           ...(body.maxBranches !== undefined ? { maxBranches: body.maxBranches } : {}),
           ...(body.disabledFeatures ? { disabledFeatures: [...new Set(body.disabledFeatures)].sort() } : {}),
+          // A new industry brings its preset's current version; the business keeps the words it changed itself.
+          ...(body.industry && body.industry !== before.industry ? { industry: body.industry, presetVersion: INDUSTRY_PRESETS[body.industry].version } : {}),
         })
         .where('id', '=', params.id!)
         .returningAll()
@@ -268,14 +271,15 @@ platform.patch(
       if ((body.status && body.status !== before.status) || body.disabledFeatures) invalidatePrincipal();
       const switched = body.disabledFeatures ? featureChanges(before.disabledFeatures, after.disabledFeatures) : '';
       const statusChange = body.status && body.status !== before.status ? ` (${STATUS_WORDS[body.status]})` : '';
+      const industryChange = after.industry !== before.industry ? `: now uses the ${INDUSTRY_PRESETS[body.industry!].label} words` : '';
       await audit(t, auth, {
         organizationId: after.id,
         action: 'organization.updated',
         entityType: 'organization',
         entityId: after.id,
-        summary: `Platform updated salon "${after.name}"${statusChange}${switched ? `: ${switched}` : ''}`,
-        before: { status: before.status, maxBranches: before.maxBranches, disabledFeatures: before.disabledFeatures.join(', ') },
-        after: { status: after.status, maxBranches: after.maxBranches, disabledFeatures: after.disabledFeatures.join(', ') },
+        summary: `Platform updated salon "${after.name}"${statusChange}${switched ? `: ${switched}` : ''}${industryChange}`,
+        before: { status: before.status, maxBranches: before.maxBranches, disabledFeatures: before.disabledFeatures.join(', '), industry: before.industry },
+        after: { status: after.status, maxBranches: after.maxBranches, disabledFeatures: after.disabledFeatures.join(', '), industry: after.industry },
       });
       return after;
     }),

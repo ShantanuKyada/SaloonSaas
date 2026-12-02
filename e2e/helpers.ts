@@ -171,13 +171,14 @@ export interface Salon {
  * A brand-new salon with its own owner (password SALON_PASSWORD), created by the platform administrator. Tests of
  * sign-in policy use one so they never change the demo salon the other tests share.
  */
-export async function provisionSalon(request: APIRequestContext): Promise<Salon> {
+export async function provisionSalon(request: APIRequestContext, opts: { industry?: string } = {}): Promise<Salon> {
   const platform = await apiAs(request, USERS.platform);
   const code = `e2e-${Math.random().toString(36).slice(2, 8)}`;
   const ownerEmail = `owner-${code}@e2e.test`;
   const created = await platform.post<{ organizationId: string; branchId: string }>('/platform/organizations', {
     name: `E2E Salon ${code}`,
     code,
+    ...(opts.industry ? { industry: opts.industry } : {}),
     owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD },
     firstBranch: { name: 'E2E Branch', code: 'E2E', city: 'Rajkot' },
   });

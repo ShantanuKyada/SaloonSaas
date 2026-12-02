@@ -6,6 +6,7 @@ import { attendanceRoutes, biometricWebhookRoutes } from './attendance/routes.js
 import { authRoutes } from './auth/routes.js';
 import { billingRoutes, ledgerRoutes, outstandingRoutes, paymentRoutes } from './billing/routes.js';
 import { branchRoutes, holidayRoutes } from './branches/routes.js';
+import { brandAssetRoutes, brandingRoutes } from './branding/routes.js';
 import { categoryRoutes, expertiseRoutes, resourceRoutes, serviceRoutes } from './catalog/routes.js';
 import { customerRoutes, segmentRoutes } from './customers/routes.js';
 import { membershipRoutes } from './memberships/routes.js';
@@ -29,6 +30,7 @@ const modules: ModuleRouter[] = [
   platformSupportRoutes,
   supportRoutes,
   organizationRoutes,
+  brandingRoutes,
   branchRoutes,
   holidayRoutes,
   userRoutes,
@@ -68,6 +70,7 @@ const modules: ModuleRouter[] = [
   searchRoutes,
   auditRoutes,
   publicBookingRoutes,
+  brandAssetRoutes,
 ];
 
 export const apiRouter = Router();

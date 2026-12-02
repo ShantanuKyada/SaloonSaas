@@ -202,10 +202,18 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
 * **Design system:** Tailwind v4 tokens with light and dark themes, Radix primitives for focus management, and a small set
   of shared components (`components/ui`). Contrast, labels and keyboard operation are verified by automated axe checks in the
   end-to-end suite (17 screens × 2 themes plus the main dialogs).
-* **Industry wording:** the words for clients, providers, services, resources and locations come from an industry
-  preset (`INDUSTRY_PRESETS` in `packages/shared/src/wording.ts`), read through `useWording()`. The menu, breadcrumbs and
-  the main page titles use it. Every business uses the Salon preset for now, which reproduces the original wording
-  exactly; storing a business's industry and its own word changes is phase 4 of the AMS plan.
+* **Industry wording:** the words for clients, providers, services, resources and locations come from the business's
+  industry preset (`INDUSTRY_PRESETS` in `packages/shared/src/wording.ts`: salon, clinic, law firm, consultancy,
+  general) merged with the words the business changed itself (`organizations.wording`, only the overrides are stored),
+  read through `useWording()`. The menu, breadcrumbs, page titles and search use it. The Salon preset reproduces the
+  original wording exactly. The platform sets `organizations.industry` (and `preset_version`, so a later change to a
+  preset's defaults never surprises a business that set up on the old one).
+* **Business branding:** the session carries the brand colour, light/dark default, logo and favicon. `useBusinessLook()`
+  overrides the `--primary*` tokens at runtime from one colour (`brandPalettes()` in `packages/shared/src/theme.ts`
+  derives hover, soft and dark-theme shades and checks each for WCAG AA contrast; a colour white text cannot sit on is
+  refused when saved) and swaps the tab icon. Logo and favicon uploads (PNG, JPEG or WebP, ≤ 512 KB, checked by their
+  first bytes; never SVG) live in `organization_assets` and are served from `/api/v1/public/brand-assets/<org>/<kind>/<hash>`
+  with a one-year immutable cache: a new upload gets a new address.
 
 ## 13. Scalability notes
 
