@@ -1,13 +1,13 @@
 # Entity-relationship diagrams
 
-Generated from the live schema by `npm run db:erd -w @salon/api` (71 tables, 19 migrations applied). Do not edit by hand:
+Generated from the live schema by `npm run db:erd -w @salon/api` (74 tables, 20 migrations applied). Do not edit by hand:
 re-run the script after adding a migration. Only key columns are shown; the SQL migrations in
 `apps/api/src/db/migrations` are the full definition.
 
 Conventions that hold for every table below:
 
 * UUID primary keys; `timestamptz` for every instant; money in integer minor units (paise); statuses are text with CHECK constraints.
-* Tenant-owned tables have `organization_id` and **row-level security** (68 tables). The runtime database role is not the table owner, so
+* Tenant-owned tables have `organization_id` and **row-level security** (71 tables). The runtime database role is not the table owner, so
   the policies always apply; migrations run as a separate owner role.
 * Foreign keys to tenant-owned tables are composite `(organization_id, id)`, so a row can never point at another tenant's data.
 
@@ -102,7 +102,7 @@ erDiagram
 
 ## Services, chairs and stations, packages and offers
 
-The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills.
+The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills. A membership plan is a package of kind `membership`: its member discount is an offer for members (`member_offer_id`, `offer_membership_plans`), and `membership_rewards` add free services once a member has spent enough.
 
 ```mermaid
 erDiagram
@@ -110,13 +110,18 @@ erDiagram
   offers ||--o{ offer_branches : "offer_id"
   offers ||--o{ offer_categories : "offer_id"
   offers ||--o{ offer_customers : "offer_id"
+  offers ||--o{ offer_membership_plans : "offer_id"
   offers ||--o{ offer_services : "offer_id"
+  offers ||--o{ packages : "member_offer_id"
+  packages ||--o{ membership_rewards : "package_id"
+  packages ||--o{ offer_membership_plans : "package_id"
   packages ||--o{ package_branches : "package_id"
   packages ||--o{ package_items : "package_id"
   resource_types ||--o{ branch_resources : "resource_type_id"
   resource_types ||--o{ services : "resource_type_id"
   service_categories ||--o{ offer_categories : "category_id"
   service_categories ||--o{ services : "category_id"
+  services ||--o{ membership_rewards : "service_id"
   services ||--o{ offer_services : "service_id"
   services ||--o{ package_items : "service_id"
   services ||--o{ service_branches : "service_id"
@@ -162,6 +167,7 @@ erDiagram
     text name
     text status
     uuid created_by FK
+    uuid member_offer_id FK
   }
   package_items {
     uuid package_id PK
@@ -170,6 +176,11 @@ erDiagram
   package_branches {
     uuid package_id PK
     uuid branch_id PK
+  }
+  membership_rewards {
+    uuid id PK
+    uuid package_id FK
+    uuid service_id FK
   }
   offers {
     uuid id PK
@@ -193,6 +204,10 @@ erDiagram
   offer_customers {
     uuid offer_id PK
     uuid customer_id PK
+  }
+  offer_membership_plans {
+    uuid offer_id PK
+    uuid package_id PK
   }
 ```
 
@@ -285,7 +300,9 @@ erDiagram
   appointments ||--o{ appointment_items : "appointment_id"
   appointments ||--o{ customer_links : "appointment_id"
   customer_package_items ||--o{ appointment_items : "customer_package_item_id"
+  customer_package_items ||--o{ membership_reward_grants : "customer_package_item_id"
   customer_packages ||--o{ customer_package_items : "customer_package_id"
+  customer_packages ||--o{ membership_reward_grants : "customer_package_id"
   customers ||--o{ appointment_series : "customer_id"
   customers ||--o{ appointments : "customer_id"
   customers ||--o{ customer_links : "customer_id"
@@ -323,6 +340,12 @@ erDiagram
     uuid id PK
     uuid customer_package_id FK
     uuid service_id FK
+  }
+  membership_reward_grants {
+    uuid id PK
+    uuid customer_package_id FK
+    uuid reward_id FK
+    uuid customer_package_item_id FK
   }
   segments {
     uuid id PK
@@ -550,6 +573,7 @@ erDiagram
 | --- | --- |
 | No double-booking of a team member | exclusion constraint `appointment_items_no_staff_overlap` (gist on staff + time range) plus a per-staff advisory lock in the service layer |
 | No more services at once than a branch has chairs or stations | every booking path counts overlapping services of that kind under a per-branch, per-kind advisory lock (taken after the staff locks) |
+| A customer holds one membership at a time (renewals start when it ends) | billing checks the customer's open memberships under the per-customer ledger lock before selling; free sessions of a renewal are refused before `starts_at` |
 | Tenant isolation | row-level security policies on `app.org_id`; composite foreign keys `(organization_id, id)` |
 | Ledger and audit trail can never be edited or deleted | the runtime role has no UPDATE or DELETE on `ledger_entries`, `audit_logs`, `appointment_events`, `invoice_items`, `refunds`, `ledger_adjustments`, and no DELETE on `invoices`, `payments`, `payment_allocations` |
 | Customer balance equals the sum of their ledger | `customer_accounts` is written only by a security-definer trigger on `ledger_entries`; `GET /ledger/reconcile` and the restore script verify it |

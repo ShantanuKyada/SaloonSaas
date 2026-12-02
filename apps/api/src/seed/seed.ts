@@ -409,6 +409,12 @@ const hairServices = SERVICES.filter((s) => s.category === 'Hair').map((s) => se
 must(await owner.post('/resources').send({ name: 'Hair chair', quantities: [{ branchId: branchId.RJT, quantity: 4 }, { branchId: branchId.AMD, quantity: 3 }], serviceIds: hairServices }), 'hair chairs');
 must(await owner.post('/resources').send({ name: 'Facial bed', quantities: [{ branchId: branchId.RJT, quantity: 2 }, { branchId: branchId.AMD, quantity: 2 }], serviceIds: ['FACE', 'CLNP', 'DTAN'].map((c) => serviceId.get(c)!) }), 'facial beds');
 
+log('Memberships');
+// Gold: a year, 10% off services, 2 free hair spas, a free facial after ₹10,000 spent. One regular joined today.
+const goldPlan = must(await owner.post('/memberships/plans').send({ code: 'GOLD', name: 'Gold', description: 'For regulars: a year of member prices and treats', price: 500000, months: 12, discountBp: 1000, items: [{ serviceId: serviceId.get('HSPA'), quantity: 2 }], rewards: [{ spendThreshold: 1000000, serviceId: serviceId.get('FACE'), quantity: 1 }] }), 'membership plan');
+must(await owner.post('/memberships/plans').send({ code: 'SILVER', name: 'Silver', price: 150000, months: 6, discountBp: 500, rewards: [{ spendThreshold: 500000, serviceId: serviceId.get('HEADM'), quantity: 1 }] }), 'membership plan silver');
+must(await client(tokens.RJT.reception).post('/billing/invoices').send({ branchId: branchId.RJT, customerId: customers[5]!.id, lines: [{ type: 'package_sale', key: 'm', packageId: goldPlan.body.data.id }], payments: [{ method: 'card', amount: 500000 }] }), 'membership sale');
+
 log('Refreshing customer statistics');
 const org = await withSystem((tx) => tx.selectFrom('organizations').select('id').where('code', '=', 'glow').executeTakeFirstOrThrow());
 for (const c of customers) await withSystem((tx) => refreshCustomerStats(tx, org.id, c.id));

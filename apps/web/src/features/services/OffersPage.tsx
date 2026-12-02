@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { OFFER_ELIGIBILITY, OFFER_ELIGIBILITY_LABELS, OFFER_SCOPES, WEEKDAYS, WEEKDAY_SHORT, offerSchema, type OfferEligibility, type OfferScope } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Plus, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Crown, MoreHorizontal, Pencil, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router';
 import { toast } from 'sonner';
 import type { z } from 'zod';
 import { toastError } from '@/app/providers';
@@ -15,11 +16,11 @@ import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, type Tone } 
 import { DateInput, Field, FormError, Input, MoneyInput, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { Drawer, Menu, useConfirm } from '@/components/ui/overlay';
 import { api, ApiError } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useFeature } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
 import { fmtDay, todayIn } from '@/lib/format';
-import { qk, useCategories, useServices } from '@/lib/queries';
+import { qk, useCategories, useMembershipPlans, useServices } from '@/lib/queries';
 
 type FormIn = z.input<typeof offerSchema>;
 type FormOut = z.output<typeof offerSchema>;
@@ -52,6 +53,8 @@ export interface OfferRow {
   categoryIds: string[];
   branchIds: string[];
   customers: Array<{ id: string; fullName: string }>;
+  /** With "Members only": the plans whose members get it (none: any member). */
+  membershipPlanIds: string[];
 }
 
 const STATE: Record<OfferRow['state'], { label: string; tone: Tone }> = {
@@ -76,6 +79,10 @@ export function Component() {
   const q = useQuery({ queryKey: archived ? [...qk.offers, 'archived'] : qk.offers, queryFn: () => api.get<OfferRow[]>('/offers', archived ? { archived: 'true' } : undefined) });
   const archive = useMutation({ mutationFn: (o: OfferRow) => api.delete(`/offers/${o.id}`), onSuccess: (_, o) => { void client.invalidateQueries({ queryKey: qk.offers }); toast.success(`${o.name} archived`, { description: 'Find it under Archived to bring it back.' }); }, onError: toastError });
   const restore = useMutation({ mutationFn: (o: OfferRow) => api.post<OfferRow>(`/offers/${o.id}/restore`), onSuccess: (o) => { void client.invalidateQueries({ queryKey: qk.offers }); toast.success(`${o.name} restored`, { description: STATE[o.state].label }); }, onError: toastError });
+  const membershipsOn = useFeature()('memberships');
+  const plans = useMembershipPlans(membershipsOn);
+  // A plan's member discount is changed with the plan, under Memberships.
+  const planOf = (o: OfferRow) => plans.data?.find((p) => p.memberOfferId === o.id);
   const describe = (o: OfferRow) => (o.discountType === 'percentage' ? `${o.discountValue / 100}% off` : `${money(o.discountValue)} off`);
 
   return (
@@ -93,15 +100,16 @@ export function Component() {
             <Card className="h-full">
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{o.name}</h2><Badge tone={STATE[o.state].tone}>{STATE[o.state].label}</Badge>{o.autoApply && <Badge tone="primary">Applied automatically</Badge>}</div>
+                  <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">{o.name}</h2><Badge tone={STATE[o.state].tone}>{STATE[o.state].label}</Badge>{o.autoApply && <Badge tone="primary">Applied automatically</Badge>}{planOf(o) && <Badge tone="info"><Crown className="size-3" aria-hidden /> {planOf(o)!.name} membership</Badge>}</div>
                   <p className="mt-1 text-lg font-semibold text-primary">{describe(o)}{o.maxDiscountAmount ? <span className="text-sm font-normal text-muted"> (up to {money(o.maxDiscountAmount)})</span> : null}</p>
-                  <p className="text-sm text-muted">{SCOPE_LABEL[o.appliesTo]} · {OFFER_ELIGIBILITY_LABELS[o.eligibility]}</p>
+                  <p className="text-sm text-muted">{SCOPE_LABEL[o.appliesTo]} · {o.eligibility === 'members' && o.membershipPlanIds.length ? `${(plans.data ?? []).filter((p) => o.membershipPlanIds.includes(p.id)).map((p) => p.name).join(', ') || 'Some'} members` : OFFER_ELIGIBILITY_LABELS[o.eligibility]}</p>
                   <p className="text-sm text-muted">{fmtDay(o.validFrom, timezone, true)} to {fmtDay(o.validTo, timezone, true)}{o.validWeekdays?.length ? ` · ${o.validWeekdays.map((d) => WEEKDAY_SHORT[d]).join(', ')}` : ''}</p>
                   {o.code && <p className="mt-2 inline-block rounded-md bg-surface-2 px-2 py-1 font-mono text-xs">Code: {o.code}</p>}
                   <p className="mt-2 text-xs text-muted">Used {o.usageCount}{o.usageLimitTotal ? ` of ${o.usageLimitTotal}` : ''} times</p>
                 </div>
                 {manage && archived && <Button size="sm" variant="outline" icon={<ArchiveRestore className="size-4" />} loading={restore.isPending && restore.variables?.id === o.id} onClick={() => restore.mutate(o)}>Restore</Button>}
-                {manage && !archived && (
+                {manage && !archived && planOf(o) && <Link to="/services/memberships" className="shrink-0 text-sm font-medium text-primary hover:underline">Change in Memberships</Link>}
+                {manage && !archived && !planOf(o) && (
                   <Menu label={`Actions for ${o.name}`} trigger={<IconButton label={`Actions for ${o.name}`} size="sm"><MoreHorizontal className="size-5" /></IconButton>} items={[
                     { label: 'Edit', icon: <Pencil className="size-4" />, onSelect: () => setEditing(o) },
                     { label: 'Archive', icon: <Archive className="size-4" />, tone: 'danger', onSelect: async () => { if (await confirm({ title: `Archive “${o.name}”?`, body: 'It stops applying to new bills straight away. Bills that already used it are not changed. You can bring it back from Archived.', confirmLabel: 'Archive offer', cancelLabel: 'Keep offer', tone: 'danger' })) archive.mutate(o); } },
@@ -143,6 +151,7 @@ function OfferDrawer({ offer, onClose }: { offer: OfferRow | null; onClose: () =
       loyaltyMinSpend: offer?.loyaltyMinSpend ?? null,
       birthdayWindowDays: offer?.birthdayWindowDays ?? 7,
       customerIds: offer?.customers.map((c) => c.id) ?? [],
+      membershipPlanIds: offer?.membershipPlanIds ?? [],
       validFrom: offer?.validFrom ?? today,
       validTo: offer?.validTo ?? today,
       validWeekdays: offer?.validWeekdays ?? [],
@@ -157,6 +166,8 @@ function OfferDrawer({ offer, onClose }: { offer: OfferRow | null; onClose: () =
   const v = form.watch();
   const errors = form.formState.errors;
   const [chosen, setChosen] = useState<Array<{ id: string; fullName: string }>>(offer?.customers ?? []);
+  const membershipsOn = useFeature()('memberships');
+  const plans = useMembershipPlans(membershipsOn);
   const set = <K extends keyof FormIn>(key: K, value: FormIn[K]) => form.setValue(key, value as never, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
 
   const save = useMutation({
@@ -199,7 +210,7 @@ function OfferDrawer({ offer, onClose }: { offer: OfferRow | null; onClose: () =
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="What does it apply to?"><Select value={v.appliesTo} onChange={(e) => set('appliesTo', e.target.value as OfferScope)}>{OFFER_SCOPES.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}</Select></Field>
-          <Field label="Who gets it?"><Select value={v.eligibility} onChange={(e) => set('eligibility', e.target.value as OfferEligibility)}>{OFFER_ELIGIBILITY.map((s) => <option key={s} value={s}>{OFFER_ELIGIBILITY_LABELS[s]}</option>)}</Select></Field>
+          <Field label="Who gets it?"><Select value={v.eligibility} onChange={(e) => set('eligibility', e.target.value as OfferEligibility)}>{OFFER_ELIGIBILITY.filter((s) => s !== 'members' || membershipsOn || v.eligibility === 'members').map((s) => <option key={s} value={s}>{OFFER_ELIGIBILITY_LABELS[s]}</option>)}</Select></Field>
         </div>
         {(v.appliesTo === 'services' || v.appliesTo === 'combo') && (
           <Field label={v.appliesTo === 'combo' ? 'Services in the combo (at least two)' : 'Services'} required error={errors.serviceIds?.message}><MultiSelectList items={(services.data ?? []).map((s) => ({ id: s.id, label: s.name, hint: s.categoryName }))} selected={v.serviceIds ?? []} onChange={(ids) => set('serviceIds', ids)} /></Field>
@@ -212,6 +223,11 @@ function OfferDrawer({ offer, onClose }: { offer: OfferRow | null; onClose: () =
           </div>
         )}
         {v.eligibility === 'birthday' && <Field label="Days around the birthday" hint="7 means three days before to three days after, roughly a week."><Input type="number" min={0} max={31} {...form.register('birthdayWindowDays', { valueAsNumber: true })} /></Field>}
+        {v.eligibility === 'members' && (
+          <Field label="Members of" hint="Choose none for members of any plan.">
+            {(plans.data ?? []).length ? <MultiSelectList items={(plans.data ?? []).map((p) => ({ id: p.id, label: p.name }))} selected={v.membershipPlanIds ?? []} onChange={(ids) => set('membershipPlanIds', ids)} /> : <p className="text-sm text-muted">No membership plans yet. Create them under Services → Memberships.</p>}
+          </Field>
+        )}
         {v.eligibility === 'specific_customers' && (
           <Field label="Customers" required error={errors.customerIds?.message}>
             <div className="space-y-2">

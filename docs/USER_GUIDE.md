@@ -72,6 +72,15 @@ When booking or adding a walk-in, combos that are on sale today are listed with 
 combo is sold on that visit's bill and pays for those services, and anything left over stays on the customer's account for later
 visits.
 
+### Memberships at the counter
+
+A member's page and their bill show a card: the plan and until when, the discount, free services left, and how much more
+they need to spend for the next reward. To make someone a member, add **Sell membership** on their bill. The member
+discount comes off the services on that same bill by itself. Their free services are used like package sessions (*Use
+Gold*). Once their bills during the membership reach a reward's amount, the reward's free services are added to their
+membership; cancelling a bill that takes them back below it takes back a reward they have not used yet. A member can buy
+only one membership at a time. In the last 30 days they can renew, and the renewal starts the day the current one ends.
+
 ### Requests from the team
 
 The **Front desk** shows team members' requests: leave, and asks to move one of their bookings. *Approve* moves the booking
@@ -117,6 +126,12 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
   stays in use until the service's clean-up time ends, and two hair services in one booking need two chairs. Leave a branch
   empty for no limit there. Do the same for facial beds, pedicure stations or spa rooms. Changing a number never touches
   bookings already made. A service's chair or station can also be chosen in the service itself (*Done on*).
+* **Services → Memberships:** plans your regulars buy for a time, such as *Gold: ₹5,000 a year*. Each plan can have a member
+  discount on every service (applied by itself on members' bills), free services included, and rewards for spending (*spend
+  ₹10,000 during the membership, get a facial free*). Memberships and packages they buy don't count towards spend. *Members*
+  lists who is a member now, who has renewed ahead, and whose membership ended in the last year, with what each has spent.
+  For extra member deals, create an offer under *Offers* for *Members only* and choose the plans. Archiving a plan stops
+  new sales; current members keep their perks until their membership ends.
 * **Customers → Customer groups:** describe who you want ("not visited in 60 days"), see the count change as you type, then
   **Campaigns** to message them. Only customers who agreed to offers are ever contacted.
 * **Reports:** pick a report, a date range and filters; view it, print it or *Download for Excel*. Everything on screen is also
@@ -222,7 +237,7 @@ Nothing is switched off automatically when a plan ends: you decide whether to ex
 (*Overview* tab, *Salon is active*).
 
 **Features.** Switch whole parts of SalonOS on or off for a salon (online booking, customer self-service, repeating
-appointments, walk-ins, packages, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears
+appointments, walk-ins, packages, memberships, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears
 for everyone in that salon, owner included; opening one of its pages says *This part of SalonOS is switched off for your
 salon*.
 

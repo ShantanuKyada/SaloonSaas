@@ -16,8 +16,8 @@ const DOMAINS = [
   },
   {
     title: 'Services, chairs and stations, packages and offers',
-    blurb: 'The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills.',
-    tables: ['service_categories', 'services', 'service_branches', 'service_expertise', 'expertise', 'resource_types', 'branch_resources', 'packages', 'package_items', 'package_branches', 'offers', 'offer_services', 'offer_categories', 'offer_branches', 'offer_customers'],
+    blurb: 'The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills. A membership plan is a package of kind `membership`: its member discount is an offer for members (`member_offer_id`, `offer_membership_plans`), and `membership_rewards` add free services once a member has spent enough.',
+    tables: ['service_categories', 'services', 'service_branches', 'service_expertise', 'expertise', 'resource_types', 'branch_resources', 'packages', 'package_items', 'package_branches', 'membership_rewards', 'offers', 'offer_services', 'offer_categories', 'offer_branches', 'offer_customers', 'offer_membership_plans'],
   },
   {
     title: 'Staff, schedules and attendance',
@@ -27,7 +27,7 @@ const DOMAINS = [
   {
     title: 'Customers and appointments',
     blurb: '`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers\' private self-service links.',
-    tables: ['customers', 'customer_stats', 'customer_links', 'customer_packages', 'customer_package_items', 'segments', 'appointment_series', 'appointments', 'appointment_items', 'appointment_events', 'appointment_change_requests'],
+    tables: ['customers', 'customer_stats', 'customer_links', 'customer_packages', 'customer_package_items', 'membership_reward_grants', 'segments', 'appointment_series', 'appointments', 'appointment_items', 'appointment_events', 'appointment_change_requests'],
   },
   {
     title: 'Billing, payments and the ledger',
@@ -132,6 +132,7 @@ out += `## Where each rule is enforced
 | --- | --- |
 | No double-booking of a team member | exclusion constraint \`appointment_items_no_staff_overlap\` (gist on staff + time range) plus a per-staff advisory lock in the service layer |
 | No more services at once than a branch has chairs or stations | every booking path counts overlapping services of that kind under a per-branch, per-kind advisory lock (taken after the staff locks) |
+| A customer holds one membership at a time (renewals start when it ends) | billing checks the customer's open memberships under the per-customer ledger lock before selling; free sessions of a renewal are refused before \`starts_at\` |
 | Tenant isolation | row-level security policies on \`app.org_id\`; composite foreign keys \`(organization_id, id)\` |
 | Ledger and audit trail can never be edited or deleted | the runtime role has no UPDATE or DELETE on \`ledger_entries\`, \`audit_logs\`, \`appointment_events\`, \`invoice_items\`, \`refunds\`, \`ledger_adjustments\`, and no DELETE on \`invoices\`, \`payments\`, \`payment_allocations\` |
 | Customer balance equals the sum of their ledger | \`customer_accounts\` is written only by a security-definer trigger on \`ledger_entries\`; \`GET /ledger/reconcile\` and the restore script verify it |
