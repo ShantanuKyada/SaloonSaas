@@ -9,7 +9,7 @@ import { Menu } from '@/components/ui/overlay';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
 import { useAuth, useCan, useFeature, useScreen, useUser } from '@/lib/auth';
-import { BRAND, needsAttention, screenForPath, SCREENS } from '@salon/shared';
+import { BRAND, lc, needsAttention, screenForPath, SCREENS } from '@salon/shared';
 import { fmtDay } from '@/lib/format';
 import { visibleNav } from './nav';
 import { BranchProvider, useBranch } from '@/lib/branch';
@@ -19,10 +19,12 @@ import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { Sidebar, SidebarContent } from './Sidebar';
 import { readStored, writeStored } from '@/lib/storage';
+import { useWording, type Crumb } from '@/lib/wording';
 
 function Breadcrumbs() {
-  const matches = useMatches() as Array<{ pathname: string; handle?: { crumb?: string } }>;
-  const crumbs = matches.filter((m) => m.handle?.crumb).map((m) => ({ label: m.handle!.crumb!, to: m.pathname }));
+  const w = useWording();
+  const matches = useMatches() as Array<{ pathname: string; handle?: { crumb?: Crumb } }>;
+  const crumbs = matches.filter((m) => m.handle?.crumb).map((m) => { const c = m.handle!.crumb!; return { label: typeof c === 'function' ? c(w) : c, to: m.pathname }; });
   if (crumbs.length < 2) return <div className="min-w-0 truncate text-sm font-medium text-fg">{crumbs[0]?.label ?? ''}</div>;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
@@ -257,6 +259,7 @@ function MobileBottomNav({ onMore }: { onMore: () => void }) {
 
 function OnboardingBanner() {
   const can = useCan();
+  const w = useWording();
   const onGuide = useLocation().pathname === '/settings/setup';
   const [dismissed, setDismissed] = useState(() => readStored('session', 'onboarding-dismissed') === '1');
   const { data } = useQuery({
@@ -271,7 +274,7 @@ function OnboardingBanner() {
     <div className="mb-4">
       <InlineNotice
         tone="info"
-        title={`Finish setting up your salon: ${data.completed} of ${data.total} done`}
+        title={`Finish setting up your ${lc(w.business)}: ${data.completed} of ${data.total} done`}
         action={
           <div className="flex gap-2">
             <ButtonLink to="/settings/setup" size="sm">Continue setup</ButtonLink>

@@ -202,6 +202,10 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
 * **Design system:** Tailwind v4 tokens with light and dark themes, Radix primitives for focus management, and a small set
   of shared components (`components/ui`). Contrast, labels and keyboard operation are verified by automated axe checks in the
   end-to-end suite (17 screens × 2 themes plus the main dialogs).
+* **Industry wording:** the words for clients, providers, services, resources and locations come from an industry
+  preset (`INDUSTRY_PRESETS` in `packages/shared/src/wording.ts`), read through `useWording()`. The menu, breadcrumbs and
+  the main page titles use it. Every business uses the Salon preset for now, which reproduces the original wording
+  exactly; storing a business's industry and its own word changes is phase 4 of the AMS plan.
 
 ## 13. Scalability notes
 

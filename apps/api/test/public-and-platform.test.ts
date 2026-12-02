@@ -173,6 +173,11 @@ describe('platform and platform safety', () => {
     expect((await authed(await sign('someone-else')).get('/auth/me')).status).toBe(401);
   });
 
+  it("tells the app which industry's words to use (Salon for every business for now)", async () => {
+    const me = await authed(t.owner.token).get('/auth/me');
+    expect(me.body.data.organization.industry).toBe('salon');
+  });
+
   it('keeps platform administration away from salon users and creates fully isolated salons', async () => {
     const tenant = await createTenant('plat');
     expect((await authed(tenant.owner.token).get('/platform/organizations')).status).toBe(403);

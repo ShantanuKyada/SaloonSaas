@@ -16,8 +16,10 @@ import { useCan } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { relativeDays } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
+import { useWording } from '@/lib/wording';
 
 export function Component() {
+  const w = useWording();
   const can = useCan();
   const quick = useQuickActions();
   const navigate = useNavigate();
@@ -63,7 +65,7 @@ export function Component() {
   return (
     <div>
       <PageHeader
-        title="Customers"
+        title={w.clients}
         description="Everyone who has booked, visited or been added."
         actions={
           <>

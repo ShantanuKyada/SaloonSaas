@@ -17,6 +17,7 @@ import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
 import { fmtDay, todayIn } from '@/lib/format';
 import { withCurrent } from '@/lib/timezones';
+import { useWording } from '@/lib/wording';
 
 interface BranchRow {
   id: string; code: string; name: string; addressLine1: string | null; addressLine2: string | null; city: string | null; state: string | null; postalCode: string | null; phone: string | null; email: string | null;
@@ -37,10 +38,11 @@ const summariseHours = (b: BranchRow) => {
 };
 
 export function Component() {
+  const w = useWording();
   const [tab, setTab] = useState('branches');
   return (
     <div>
-      <PageHeader title="Branches" description="Locations, opening hours and holidays." />
+      <PageHeader title={w.locations} description="Locations, opening hours and holidays." />
       <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'branches', label: 'Branches' }, { value: 'holidays', label: 'Holidays' }]}>
         <TabPanel value="branches"><BranchList /></TabPanel>
         <TabPanel value="holidays"><Holidays /></TabPanel>

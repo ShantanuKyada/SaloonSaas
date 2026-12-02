@@ -19,11 +19,13 @@ import { useBranch } from '@/lib/branch';
 import { fmtDuration } from '@/lib/format';
 import { friendlyError } from '@/lib/errors';
 import { qk, useCategories, useExpertise, usePlaces, useServices } from '@/lib/queries';
+import { useWording } from '@/lib/wording';
 
 type FormIn = z.input<typeof serviceSchema>;
 type FormOut = z.output<typeof serviceSchema>;
 
 export function Component() {
+  const w = useWording();
   const can = useCan();
   const manage = can('services.manage');
   const confirm = useConfirm();
@@ -62,7 +64,7 @@ export function Component() {
 
   return (
     <div>
-      <PageHeader title="Services" description="Everything you offer, with price and time." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add service</Button>} />
+      <PageHeader title={w.services} description="Everything you offer, with price and time." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add service</Button>} />
       <Card padded={false}>
         <div className="flex items-center justify-between border-b border-line p-4"><p className="text-sm text-muted">{rows.length} {rows.length === 1 ? 'service' : 'services'}</p><Checkbox checked={showInactive} onCheckedChange={setShowInactive} label="Show inactive" /></div>
         <DataTable columns={columns} rows={rows} loading={q.isLoading} error={q.isError ? q.error : undefined} onRetry={() => void q.refetch()} rowKey={(s) => s.id} onRowClick={manage ? (s) => setEditing(s) : undefined} empty={<EmptyState title="No services yet" description="Add the services your salon offers so they can be booked and billed." action={manage && <Button onClick={() => setEditing('new')}>Add service</Button>} />} />

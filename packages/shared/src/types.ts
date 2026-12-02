@@ -1,4 +1,5 @@
 import type { SubscriptionInfo } from './subscription.js';
+import type { Industry } from './wording.js';
 // Response DTOs returned by the API. Money is minor units; instants are ISO-8601 UTC strings; dates are YYYY-MM-DD.
 import type {
   AppointmentSource,
@@ -38,6 +39,8 @@ export interface OrganizationSummary {
   country: string;
   taxLabel: string;
   logoUrl: string | null;
+  /** Which industry's words the app uses for this business (see INDUSTRY_PRESETS). */
+  industry: Industry;
   onboardingCompleted: boolean;
   /** Features the platform has switched off for this salon (see FEATURES). */
   disabledFeatures: string[];
