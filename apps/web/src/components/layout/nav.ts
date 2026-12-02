@@ -1,5 +1,5 @@
 import type { FeatureKey, Permission, ScreenKey } from '@salon/shared';
-import { BarChart3, Bell, Building2, CalendarCheck, CalendarDays, CalendarRange, DoorOpen, LayoutDashboard, ListChecks, Receipt, Scissors, Settings, ShieldCheck, Sparkles, Store, UserCog, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { BarChart3, Bell, Building2, CalendarCheck, CalendarDays, CalendarRange, DoorOpen, LayoutDashboard, LifeBuoy, ListChecks, Receipt, Scissors, Settings, ShieldCheck, Sparkles, Store, UserCog, Users, Wallet, type LucideIcon } from 'lucide-react';
 
 // Sidebar structure from the product brief, written in the salon's own words. An item shows when the user has ANY of
 // its permissions; the API enforces the same permissions, so hiding is only about keeping screens uncluttered.
@@ -105,6 +105,7 @@ export const NAV: NavGroup[] = [
       { label: 'Users & roles', to: '/users', screen: 'users', icon: ShieldCheck, any: ['users.manage', 'roles.manage'] },
       { label: 'Activity log', to: '/activity', screen: 'activity', icon: ListChecks, any: ['audit.view'] },
       { label: 'Settings', to: '/settings', screen: 'settings', icon: Settings, any: ['settings.manage', 'integrations.manage'] },
+      { label: 'Help & support', to: '/support', screen: 'support', icon: LifeBuoy, any: ['support.raise', 'support.manage'] },
     ],
   },
 ];

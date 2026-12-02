@@ -4,6 +4,7 @@ import { NavLink, useLocation } from 'react-router';
 import { useCan, useFeature, useScreen, useUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { visibleNav, type NavGroup } from './nav';
+import { SupportUnreadBadge } from '@/features/support/common';
 
 const isActive = (group: NavGroup, pathname: string) => group.items.some((i) => (i.end ? pathname === i.to : pathname.startsWith(i.to)));
 
@@ -53,6 +54,7 @@ function Item({ item, onNavigate, top }: { item: NavGroup['items'][number]; onNa
     >
       {top && Icon && <Icon className="size-[18px]" aria-hidden />}
       {item.label}
+      {item.screen === 'support' && <SupportUnreadBadge />}
     </NavLink>
   );
 }

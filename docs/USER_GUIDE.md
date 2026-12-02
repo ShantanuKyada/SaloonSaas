@@ -227,6 +227,29 @@ go too. A dash means the role's permissions never allow that screen; *Feature of
 its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *SalonOS
 platform team*, marked *(platform support)*. The **History** tab lists everything the platform team did in that salon.
 
+## Help & support (asking the SalonOS team)
+
+Something not working, a question, or an idea? **Salon → Help & support → Raise a ticket**, or from anywhere: the account
+button (top right) → **Report a problem**, which also tells us which screen you were on. Choose what it is about, give it a
+short title and the details, and say how urgent it is.
+
+The SalonOS team replies in the same ticket. A number next to *Help & support* means a new reply. Tickets move through:
+
+| Status | Means |
+| --- | --- |
+| Raised | Waiting for the SalonOS team |
+| In progress | The team is working on it |
+| Pending | Waiting for **your** reply |
+| Resolved | Sorted |
+| Not needed | Closed without a change (no longer needed, a duplicate, or not something we will change) |
+
+Replying to a pending, resolved or not-needed ticket raises it again. Close your own ticket with **It's sorted** or **Not
+needed any more**. Receptionists see the tickets they raised; owners and branch managers see all of their salon's.
+
+**For the SalonOS team:** **Support** (platform header, with a count of tickets waiting) lists tickets from every salon,
+*Needs a reply* first (urgent on top, then the longest waiting). Open one to read the thread, reply, and set what happens
+next (usually *Pending* after a question to the salon). Each salon's page also has a *Support* tab.
+
 ## When something does not work
 
 | You see | Usually means | What to do |

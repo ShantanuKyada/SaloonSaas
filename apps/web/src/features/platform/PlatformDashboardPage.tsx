@@ -16,6 +16,7 @@ export function Component() {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const q = useQuery({ queryKey: ['platform', 'overview'], queryFn: () => api.get<Overview>('/platform/overview') });
+  const support = useQuery({ queryKey: ['platform', 'support', 'summary'], queryFn: () => api.get<{ needsReply: number; open: number; urgent: number }>('/platform/support/summary') });
   const o = q.data;
   const attention = o ? o.states.trial_ending + o.states.trial_ended + o.states.paid_ending + o.states.paid_ended : 0;
 
@@ -41,7 +42,8 @@ export function Component() {
         <StatCard label="Suspended" value={o?.salons.suspended ?? '…'} loading={q.isLoading} tone={o?.salons.suspended ? 'danger' : 'neutral'} to="/platform/salons?filter=suspended" />
       </section>
 
-      <section aria-label="Usage" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Usage" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <StatCard label="Support: needs a reply" value={support.data?.needsReply ?? '…'} loading={support.isLoading} tone={support.data?.urgent ? 'danger' : support.data?.needsReply ? 'warning' : 'neutral'} hint={support.data ? `${support.data.open} open${support.data.urgent ? ` · ${support.data.urgent} urgent` : ''}` : undefined} to="/platform/support" />
         <StatCard label="Users" value={o ? o.users.toLocaleString('en-IN') : '…'} loading={q.isLoading} />
         <StatCard label="Branches" value={o ? o.branches.toLocaleString('en-IN') : '…'} loading={q.isLoading} />
         <StatCard label="Customers" value={o ? o.customers.toLocaleString('en-IN') : '…'} loading={q.isLoading} />

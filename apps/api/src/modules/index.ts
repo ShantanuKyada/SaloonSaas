@@ -15,6 +15,7 @@ import { campaignRoutes, notificationRoutes, templateRoutes, webhookRoutes } fro
 import { organizationRoutes, platformRoutes } from './organizations/routes.js';
 import { publicBookingRoutes } from './public-booking/routes.js';
 import { reportRoutes } from './reports/routes.js';
+import { platformSupportRoutes, supportRoutes } from './support/routes.js';
 import { auditRoutes, searchRoutes } from './search/routes.js';
 import { schedulingRoutes } from './scheduling/routes.js';
 import { leaveRoutes, staffRoutes, timeBlockRoutes } from './staff/routes.js';
@@ -24,6 +25,8 @@ import { roleRoutes, userRoutes } from './users/routes.js';
 const modules: ModuleRouter[] = [
   authRoutes,
   platformRoutes,
+  platformSupportRoutes,
+  supportRoutes,
   organizationRoutes,
   branchRoutes,
   holidayRoutes,

@@ -3,6 +3,7 @@ export * from './permissions.js';
 export * from './features.js';
 export * from './screens.js';
 export * from './subscription.js';
+export * from './support.js';
 export * from './money.js';
 export * from './phone.js';
 export * from './appointment-status.js';

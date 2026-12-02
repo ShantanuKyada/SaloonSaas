@@ -1,4 +1,4 @@
-import { FEATURE_KEYS, FEATURES, permissionsOffFor, SCREEN_KEYS, SCREENS, TRIAL_MONTHS, type FeatureKey, type PlanKey, type ScreenKey, type SessionUser } from '@salon/shared';
+import { FEATURE_KEYS, FEATURES, permissionsOffFor, type SupportTicketDto, SCREEN_KEYS, SCREENS, TRIAL_MONTHS, type FeatureKey, type PlanKey, type ScreenKey, type SessionUser } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, LogIn } from 'lucide-react';
 import { useState } from 'react';
@@ -13,12 +13,14 @@ import { useAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/errors';
 import { addDaysTo, fmtDateTime, fmtDay, localDate, money, todayIn } from '@/lib/format';
 import { addMonths, endsText, PLATFORM_TZ, PlanBadge, STATUS, type OrgDetail, type RoleRow } from './common';
+import { PriorityBadge, TicketStatusBadge } from '@/features/support/common';
 
 const TABS = [
   { value: 'overview', label: 'Overview' },
   { value: 'plan', label: 'Plan' },
   { value: 'features', label: 'Features' },
   { value: 'screens', label: 'Screens by role' },
+  { value: 'support', label: 'Support' },
   { value: 'history', label: 'History' },
 ];
 
@@ -63,6 +65,7 @@ export function Component() {
         <TabPanel value="plan"><PlanTab d={d} onSaved={refresh} /></TabPanel>
         <TabPanel value="features"><FeaturesTab d={d} update={(b) => update.mutate(b)} saving={update.isPending} /></TabPanel>
         <TabPanel value="screens"><ScreensTab d={d} onSaved={refresh} /></TabPanel>
+        <TabPanel value="support"><SupportTab orgId={d.id} /></TabPanel>
         <TabPanel value="history"><HistoryTab d={d} /></TabPanel>
       </Tabs>
     </div>
@@ -165,7 +168,7 @@ function PlanTab({ d, onSaved }: { d: OrgDetail; onSaved: () => Promise<unknown>
   const history = d.history.filter((h) => h.action === 'platform.plan_changed');
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr),minmax(0,1fr)]">
+    <div className="grid gap-5 lg:grid-cols-2">
       <Card>
         <CardHeader title="Change plan" description={`Now: ${current.plan === 'paid' ? 'Paid' : 'Free trial'} · ${endsText(current)}. New salons get ${TRIAL_MONTHS} months free.`} />
         <div className="space-y-4">
@@ -314,6 +317,28 @@ function HistoryTab({ d }: { d: OrgDetail }) {
       <ol className="space-y-3 text-sm">
         {d.history.map((h) => <li key={h.id}><p>{h.summary}</p><p className="text-xs text-muted">{fmtDateTime(h.createdAt, PLATFORM_TZ)}{h.userName ? ` · ${h.userName}` : ''}</p></li>)}
       </ol>
+    </Card>
+  );
+}
+
+/** This salon's support tickets, newest first. */
+function SupportTab({ orgId }: { orgId: string }) {
+  const q = useQuery({ queryKey: ['platform', 'support', 'org', orgId], queryFn: () => api.list<SupportTicketDto>('/platform/support/tickets', { status: 'all', organizationId: orgId, pageSize: 50 }) });
+  if (q.isLoading) return <Skeleton className="h-40" />;
+  const rows = q.data?.rows ?? [];
+  if (rows.length === 0) return <EmptyState title="No support tickets from this salon" />;
+  return (
+    <Card padded={false}>
+      <ul className="divide-y divide-line">
+        {rows.map((t) => (
+          <li key={t.id}>
+            <Link to={`/platform/support/${t.id}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2">
+              <span className="min-w-0"><span className="block truncate font-medium">{t.unread && <span className="mr-1.5 inline-block size-2 rounded-full bg-primary align-middle" aria-label="New from the salon" />}{t.subject}</span><span className="block text-xs text-muted">#{t.number} · {t.createdByName} · last message {fmtDateTime(t.lastMessageAt, PLATFORM_TZ)}</span></span>
+              <span className="flex gap-1.5"><TicketStatusBadge status={t.status} /><PriorityBadge priority={t.priority} /></span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </Card>
   );
 }

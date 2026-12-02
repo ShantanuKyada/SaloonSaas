@@ -104,6 +104,10 @@ const routes: RouteObject[] = [
           guarded(['audit.view'], [{ path: 'activity', ...page(() => import('@/features/admin/ActivityLogPage'), 'Activity log') }]),
           guarded(['settings.manage', 'integrations.manage'], [{ path: 'settings', ...page(() => import('@/features/admin/SettingsPage'), 'Settings') }]),
           guarded(['settings.manage'], [{ path: 'settings/setup', ...page(() => import('@/features/admin/SetupGuidePage'), 'Setup guide') }]),
+          guarded(['support.raise', 'support.manage'], [
+            { path: 'support', ...page(() => import('@/features/support/SupportPage'), 'Help & support') },
+            { path: 'support/:id', ...page(() => import('@/features/support/SupportTicketPage'), 'Ticket') },
+          ]),
 
           // Platform operator
           {
@@ -112,6 +116,8 @@ const routes: RouteObject[] = [
               { path: 'platform', ...page(() => import('@/features/platform/PlatformDashboardPage'), 'Platform') },
               { path: 'platform/salons', ...page(() => import('@/features/platform/SalonsPage'), 'Salons') },
               { path: 'platform/salons/:id', ...page(() => import('@/features/platform/SalonDetailPage'), 'Salon') },
+              { path: 'platform/support', ...page(() => import('@/features/platform/SupportInboxPage'), 'Support') },
+              { path: 'platform/support/:id', ...page(() => import('@/features/platform/PlatformTicketPage'), 'Ticket') },
             ],
           },
 

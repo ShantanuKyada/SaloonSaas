@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Home, Keyboard, KeyRound, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
+import { Bug, Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Home, Keyboard, KeyRound, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
@@ -111,6 +111,7 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
   const user = useUser();
   const { logout } = useAuth();
   const can = useCan();
+  const { pathname } = useLocation();
   const shown = useScreen();
   const quick = useQuickActions();
   const navigate = useNavigate();
@@ -171,6 +172,9 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
           { label: 'Keyboard shortcuts', icon: <Keyboard className="size-4" />, onSelect: onShortcuts },
           { label: 'Change password', icon: <KeyRound className="size-4" />, onSelect: () => navigate('/change-password') },
           { label: 'Account security', icon: <ShieldCheck className="size-4" />, onSelect: () => navigate('/security') },
+          'separator',
+          { label: 'Help & support', icon: <LifeBuoy className="size-4" />, onSelect: () => navigate('/support'), hidden: !can(['support.raise', 'support.manage']) },
+          { label: 'Report a problem', icon: <Bug className="size-4" />, onSelect: () => navigate(`/support?new=1&from=${encodeURIComponent(pathname)}`), hidden: !can(['support.raise', 'support.manage']) },
           'separator',
           { label: 'Sign out', icon: <LogOut className="size-4" />, tone: 'danger', onSelect: () => void logout() },
         ]}
@@ -391,6 +395,7 @@ function PlatformShell() {
             <nav aria-label="Platform" className="hidden items-center gap-1 sm:flex">
               <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Dashboard</NavLink>
               <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Salons</NavLink>
+              <NavLink to="/platform/support" className={({ isActive }) => cn('flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Support<PlatformSupportBadge /></NavLink>
             </nav>
           )}
         </div>
@@ -406,6 +411,7 @@ function PlatformShell() {
         <nav aria-label="Platform sections" className="flex gap-1 border-b border-line bg-surface px-4 py-2 sm:hidden">
           <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Dashboard</NavLink>
           <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Salons</NavLink>
+          <NavLink to="/platform/support" className={({ isActive }) => cn('flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Support<PlatformSupportBadge /></NavLink>
         </nav>
       )}
       <main className="mx-auto max-w-6xl px-4 py-6">
@@ -467,4 +473,12 @@ function PlanBanner() {
       </InlineNotice>
     </div>
   );
+}
+
+/** Tickets waiting for the SalonOS team, next to "Support" in the platform header. */
+function PlatformSupportBadge() {
+  const q = useQuery({ queryKey: ['platform', 'support', 'summary'], queryFn: () => api.get<{ needsReply: number; open: number; urgent: number }>('/platform/support/summary'), refetchInterval: 60_000 });
+  const n = q.data?.needsReply ?? 0;
+  if (!n) return null;
+  return <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none', q.data?.urgent ? 'bg-danger text-white' : 'bg-primary text-primary-fg')} aria-label={`${n} waiting for a reply`}>{n}</span>;
 }

@@ -66,6 +66,8 @@ export const PERMISSIONS = {
   'settings.manage': { module: 'Administration', label: 'Manage salon settings' },
   'integrations.manage': { module: 'Administration', label: 'Manage WhatsApp, email, SMS and device connections' },
   'audit.view': { module: 'Administration', label: 'See activity log' },
+  'support.raise': { module: 'Administration', label: 'Raise support tickets and follow their own' },
+  'support.manage': { module: 'Administration', label: 'See and answer all of the salon\'s support tickets' },
 } as const satisfies Record<string, PermissionDef>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -108,6 +110,7 @@ const RECEPTIONIST: Permission[] = [
   'payments.collect',
   'ledger.view',
   'notifications.view',
+  'support.raise',
 ];
 
 const BRANCH_MANAGER: Permission[] = [
@@ -131,6 +134,7 @@ const BRANCH_MANAGER: Permission[] = [
   'reports.financial',
   'reports.staff',
   'audit.view',
+  'support.manage',
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [

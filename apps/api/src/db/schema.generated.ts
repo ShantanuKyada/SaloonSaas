@@ -986,6 +986,38 @@ export interface StaffTimeBlocks {
   startAt: Timestamp;
 }
 
+export interface SupportTicketMessages {
+  authorId: string | null;
+  authorName: string;
+  body: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  side: string;
+  ticketId: string;
+}
+
+export interface SupportTickets {
+  branchId: string | null;
+  category: string;
+  closedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string | null;
+  createdByName: string;
+  id: Generated<string>;
+  lastMessageAt: Generated<Timestamp>;
+  lastMessageSide: Generated<string>;
+  number: Generated<Int8>;
+  organizationId: string;
+  pageUrl: string | null;
+  platformUnread: Generated<boolean>;
+  priority: Generated<string>;
+  salonUnread: Generated<boolean>;
+  status: Generated<string>;
+  subject: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface UserBranches {
   branchId: string;
   organizationId: string;
@@ -1091,6 +1123,8 @@ export interface DB {
   staffServices: StaffServices;
   staffShifts: StaffShifts;
   staffTimeBlocks: StaffTimeBlocks;
+  supportTicketMessages: SupportTicketMessages;
+  supportTickets: SupportTickets;
   userBranches: UserBranches;
   userRecoveryCodes: UserRecoveryCodes;
   users: Users;
