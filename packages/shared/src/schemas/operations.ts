@@ -1,3 +1,4 @@
+import { customValuesInput } from '../custom-fields.js';
 import { z } from 'zod';
 import {
   APPOINTMENT_SOURCES,
@@ -49,6 +50,8 @@ export const customerSchema = z.object({
   creditLimit: zMoney.nullish(),
   marketingConsent: z.boolean().default(false),
   preferences: z.array(preferenceSchema).max(15).optional(),
+  /** Answers to the business's own client questions (see custom-fields.ts). Sent by the full form, not by quick add. */
+  customValues: customValuesInput.optional(),
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
@@ -147,6 +150,8 @@ export const createAppointmentSchema = z.object({
   items: z.array(appointmentItemInput).min(1, 'Add at least one service').max(10),
   notifyCustomer: z.boolean().default(true),
   allowOutsideHours: z.boolean().default(false),
+  /** Answers to the business's own appointment questions (see custom-fields.ts). */
+  customValues: customValuesInput.optional(),
 });
 export type CreateAppointmentInput = z.input<typeof createAppointmentSchema>;
 
@@ -158,6 +163,7 @@ export const updateAppointmentSchema = z.object({
   items: z.array(appointmentItemInput).min(1).max(10).optional(),
   notifyCustomer: z.boolean().default(true),
   allowOutsideHours: z.boolean().default(false),
+  customValues: customValuesInput.optional(),
 });
 export type UpdateAppointmentInput = z.input<typeof updateAppointmentSchema>;
 

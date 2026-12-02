@@ -1,4 +1,5 @@
 export * from './brand.js';
+export * from './custom-fields.js';
 export * from './constants.js';
 export * from './permissions.js';
 export * from './features.js';

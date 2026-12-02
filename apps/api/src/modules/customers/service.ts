@@ -12,6 +12,7 @@ import { AppError, notFound } from '../../core/errors.js';
 import { nextCustomerCode } from '../../core/sequences.js';
 import { optionalPhone, type OrgContext, type OrgSettings } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
+import { customValuesText, parseCustomValues, resolveCustomValues } from '../custom-fields/routes.js';
 
 /** Receptionists and managers see contact details; staff only when the owner allows it (data minimisation). */
 export function canSeeContact(auth: AuthContext, settings: Pick<OrgSettings, 'staffCanViewCustomerPhone'>): boolean {
@@ -179,6 +180,8 @@ export async function createCustomerRecord(
       throw new AppError(409, 'DUPLICATE_CUSTOMER', `This mobile number already belongs to ${existing.fullName} (${existing.customerCode}).`, { existing });
     }
   }
+  // Answers to the business's own questions: checked only when the full form sends them (quick add and online booking don't).
+  const customValues = input.customValues ? await resolveCustomValues(tx, org.id, 'client', input.customValues) : {};
   const code = await nextCustomerCode(tx, org.id);
   const consent = input.marketingConsent ?? false;
   const row = await tx
@@ -205,6 +208,7 @@ export async function createCustomerRecord(
       creditLimit: input.creditLimit ?? null,
       marketingConsent: consent,
       marketingConsentAt: consent ? new Date() : null,
+      customValues: JSON.stringify(customValues),
       createdBy: auth.userId || null,
     })
     .returning('id')
@@ -249,7 +253,7 @@ export async function loadCustomerDetail(tx: Tx, auth: AuthContext, orgId: strin
     .selectFrom('customers as c')
     .leftJoin('customers as r', 'r.id', 'c.referredById')
     .selectAll('c')
-    .select(['r.fullName as referredByName'])
+    .select(['r.fullName as referredByName', customValuesText('c').as('customValuesJson')])
     .where('c.organizationId', '=', orgId)
     .where('c.id', '=', customerId)
     .executeTakeFirst();
@@ -274,6 +278,7 @@ export async function loadCustomerDetail(tx: Tx, auth: AuthContext, orgId: strin
     source: c.source as CustomerDetail['source'],
     referredBy: c.referredById ? { id: c.referredById, fullName: c.referredByName ?? '' } : null,
     notes: c.notes,
+    customValues: parseCustomValues(c.customValuesJson),
     tags: c.tags,
     creditLimit: c.creditLimit,
     marketingConsent: c.marketingConsent,

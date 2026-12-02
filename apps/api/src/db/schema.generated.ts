@@ -86,6 +86,7 @@ export interface Appointments {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   customerId: string;
+  customValues: Generated<Json>;
   endAt: Timestamp | null;
   estimatedAmount: Generated<Int8>;
   id: Generated<string>;
@@ -302,6 +303,7 @@ export interface Customers {
   createdBy: string | null;
   creditLimit: Int8 | null;
   customerCode: string;
+  customValues: Generated<Json>;
   dateOfBirth: string | null;
   email: string | null;
   fullName: string;
@@ -337,6 +339,21 @@ export interface CustomerStats {
   organizationId: string;
   updatedAt: Generated<Timestamp>;
   visitCount: Generated<number>;
+}
+
+export interface CustomFields {
+  createdAt: Generated<Timestamp>;
+  entity: string;
+  id: Generated<string>;
+  key: string;
+  label: string;
+  options: Generated<string[]>;
+  organizationId: string;
+  position: Generated<number>;
+  required: Generated<boolean>;
+  status: Generated<string>;
+  type: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface DocumentSequences {
@@ -1141,6 +1158,7 @@ export interface DB {
   customerPackages: CustomerPackages;
   customers: Customers;
   customerStats: CustomerStats;
+  customFields: CustomFields;
   documentSequences: DocumentSequences;
   expertise: Expertise;
   holidays: Holidays;

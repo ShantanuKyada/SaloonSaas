@@ -160,6 +160,20 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
   * **Words:** your industry's words fill each box (for a salon: Customers, Team members, Branches …). Type your own to
     change one, say *Guests* instead of *Customers*; empty a box to go back. The menu and page titles change for
     everyone straight away. The industry itself is set by the AMS team.
+* **Settings → Custom fields:** your own fields on clients and on appointments, such as *Allergies* and *Blood group* for
+  a clinic or *Matter number* for a law firm. Up to 30 of each are in use at once.
+  * **Add field:** give it a label and choose the kind of answer: short or long answer, number, date, yes or no, or
+    pick one from a list (one choice per line). The kind of answer is fixed once the field is added, so answers already
+    given stay valid; the label, choices and *Required* can change at any time.
+  * **Where they appear:** client fields on the client form (add and edit) and the client's page under *About*;
+    appointment fields as a *Details* step on the appointment form and on the appointment, where *Edit* changes them.
+    The arrows set the order the forms show them in.
+  * **Required:** must be filled in on the full client form and when booking from the appointment form. Adding someone
+    quickly while booking still needs only a name and mobile number. Walk-ins and online bookings by clients skip
+    appointment fields; fill them in later with *Add details* on the appointment.
+  * **Archive:** takes a field off the forms. Answers already given are kept, still show on the client's page and
+    appointment, and come back on the form if you *Bring back* the field. A choice removed from a list stays on records
+    that already have it until someone changes it. Repeats of a booking carry its answers.
 
 ## Everyone: two-step sign-in (a code from your phone)
 

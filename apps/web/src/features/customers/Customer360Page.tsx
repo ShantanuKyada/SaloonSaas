@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { toastError } from '@/app/providers';
 import { Money, PaymentBadge, StatusBadge, useMoney } from '@/components/common/badges';
 import { useCustomer360 } from '@/components/common/CustomerPicker';
+import { CustomAnswerList, useCustomFields } from '@/components/common/CustomFields';
 import { MemberCard } from '@/components/common/MemberCard';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, Card, CardHeader, EmptyState, ErrorState, InlineNotice, PageHeader, Skeleton, StatCard, TabPanel, Tabs } from '@/components/ui/display';
@@ -26,7 +27,7 @@ const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'S
 /** A customer quick-added at the desk (name and mobile only), whose other details are still to be filled in. */
 function onlyBasics(c: Customer360['customer']): boolean {
   if (c.contactMasked) return false; // email and WhatsApp are hidden for this role, so we cannot tell
-  return c.gender === 'unspecified' && ![c.email, c.whatsappNumber, c.dateOfBirth, c.anniversaryDate, c.address, c.city, c.notes, c.preferredStaffId].some(Boolean);
+  return c.gender === 'unspecified' && ![c.email, c.whatsappNumber, c.dateOfBirth, c.anniversaryDate, c.address, c.city, c.notes, c.preferredStaffId, Object.keys(c.customValues ?? {}).length > 0].some(Boolean);
 }
 
 export function Component() {
@@ -40,6 +41,8 @@ export function Component() {
   const [tab, setTab] = useState('overview');
   const [editing, setEditing] = useState(false);
   const membership = useCustomerMembership(id, useFeature()('memberships') && can(['billing.view', 'billing.create', 'ledger.view']));
+  // Archived fields too: answers given before a field was archived are still shown.
+  const customFields = useCustomFields('client', { includeArchived: true });
 
   if (q.isLoading) return <div role="status" aria-label="Loading customer" className="space-y-4"><Skeleton className="h-20" /><div className="grid gap-3 md:grid-cols-4"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -145,6 +148,7 @@ export function Component() {
               {customer.referredBy && <Row label="Referred by" value={customer.referredBy.fullName} />}
               {stats.cancelledCount + stats.noShowCount > 0 && <Row label="Cancelled / no-shows" value={`${stats.cancelledCount} / ${stats.noShowCount}`} />}
             </dl>
+            <CustomAnswerList fields={customFields.data ?? []} values={customer.customValues} timezone={timezone} className="mt-3 border-t border-line pt-3" />
             {customer.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm">{customer.notes}</p>}
           </Card>
         </TabPanel>

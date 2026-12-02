@@ -26,8 +26,8 @@ const DOMAINS = [
   },
   {
     title: 'Customers and appointments',
-    blurb: '`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers\' private self-service links.',
-    tables: ['customers', 'customer_stats', 'customer_links', 'customer_packages', 'customer_package_items', 'membership_reward_grants', 'segments', 'appointment_series', 'appointments', 'appointment_items', 'appointment_events', 'appointment_change_requests'],
+    blurb: '`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers\' private self-service links. `custom_fields` are a business\'s own fields on clients and appointments; the answers live in `customers.custom_values` and `appointments.custom_values`, keyed by the field\'s key.',
+    tables: ['custom_fields', 'customers', 'customer_stats', 'customer_links', 'customer_packages', 'customer_package_items', 'membership_reward_grants', 'segments', 'appointment_series', 'appointments', 'appointment_items', 'appointment_events', 'appointment_change_requests'],
   },
   {
     title: 'Billing, payments and the ledger',

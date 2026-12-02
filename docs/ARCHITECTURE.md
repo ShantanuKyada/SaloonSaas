@@ -214,6 +214,14 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
   refused when saved) and swaps the tab icon. Logo and favicon uploads (PNG, JPEG or WebP, ≤ 512 KB, checked by their
   first bytes; never SVG) live in `organization_assets` and are served from `/api/v1/public/brand-assets/<org>/<kind>/<hash>`
   with a one-year immutable cache: a new upload gets a new address.
+* **Custom fields:** a business defines its own fields on clients and appointments (`custom_fields`: entity, a key made
+  from the label and never changed, label, type, choices, required, position, active or archived). Answers are stored
+  on the row itself as `custom_values` jsonb keyed by field key. `checkCustomValues()` in
+  `packages/shared/src/custom-fields.ts` runs in the browser (to point at the box) and in the API on every write (to
+  decide): unknown keys and wrong types are refused with `customValues.<key>` field errors, answers to archived fields
+  are carried over unchanged, and a choice since removed from a list is accepted only while unchanged. The column is read
+  as text and parsed (`customValuesText()`), because the query builder's camelCase plugin would otherwise rename the
+  keys inside the JSON.
 
 ## 13. Scalability notes
 

@@ -1,10 +1,11 @@
-import type { AppointmentEventDto } from '@salon/shared';
+import type { AppointmentDto, AppointmentEventDto, CustomFieldDto } from '@salon/shared';
 import { APPOINTMENT_SOURCE_LABELS } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Copy, MessageCircle, Package, Phone, Receipt } from 'lucide-react';
+import { Clock, Copy, MessageCircle, Package, Pencil, Phone, Receipt } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Money, PaymentBadge, PendingChip, StatusBadge } from '@/components/common/badges';
+import { checkAnswers, CustomAnswerList, CustomFieldInputs, customFieldErrors, startingAnswers, useCustomFields, type CustomAnswers } from '@/components/common/CustomFields';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, ErrorState, InlineNotice, Skeleton } from '@/components/ui/display';
 import { Drawer, Menu, Modal } from '@/components/ui/overlay';
@@ -18,7 +19,8 @@ import { RepeatDialog, everyLabel } from './RepeatDialog';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime, fmtDay, fmtDuration, fmtTime } from '@/lib/format';
 import { useAppointment } from '@/lib/queries';
-import { nextActions, useAppointmentActions } from './actions';
+import { nextActions, useAppointmentActions, useRefreshAppointments } from './actions';
+import { friendlyError } from '@/lib/errors';
 
 const EVENT_LABEL: Record<string, string> = { created: 'Booked', status_changed: 'Status changed', rescheduled: 'Moved to a new time', staff_changed: 'Team member changed', services_changed: 'Services changed', restored: 'Restored', billed: 'Billing', note: 'Note' };
 
@@ -40,6 +42,13 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
   const featureOn = useFeature();
   const [repeating, setRepeating] = useState(false);
   const [stopping, setStopping] = useState(false);
+  // The business's own fields: answers given at booking (archived fields too), editable while the visit is open.
+  const customFields = useCustomFields('appointment', { includeArchived: true });
+  const allFields = customFields.data ?? [];
+  const activeFields = allFields.filter((f) => f.status === 'active');
+  const [editingDetails, setEditingDetails] = useState(false);
+  const answered = !!a && allFields.some((f) => a.customValues[f.key] !== undefined);
+  const canEditDetails = !!a && activeFields.length > 0 && can('appointments.update') && !['cancelled', 'no_show'].includes(a.status);
   const upcoming = !!a && ['scheduled', 'confirmed'].includes(a.status) && !!a.startAt;
   const canRepeat = upcoming && !a!.series && can('appointments.create') && featureOn('recurring');
   const canStop = upcoming && (a!.series?.later ?? 0) > 0 && can('appointments.cancel');
@@ -113,6 +122,15 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
             {a.invoiceNumber && (
               <InlineNotice tone="success" title={`Billed: ${a.invoiceNumber}`} action={a.invoiceId ? <Link to={`/billing/bills/${a.invoiceId}`} onClick={onClose} className="text-sm font-medium underline">View bill</Link> : undefined} />
             )}
+            {(answered || canEditDetails) && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-muted">Details</p>
+                  {canEditDetails && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEditingDetails(true)}>{answered ? 'Edit' : 'Add details'}</Button>}
+                </div>
+                {answered ? <CustomAnswerList fields={allFields} values={a.customValues} timezone={timezone} className="rounded-xl border border-line p-3" /> : <p className="text-sm text-muted">Nothing filled in yet.</p>}
+              </div>
+            )}
             {a.notes && (
               <div>
                 <p className="text-xs font-medium text-muted">Notes</p>
@@ -148,6 +166,7 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
       {actions.dialogs}
       {link && a && <BookingLinkDialog url={link} customerName={a.customer.fullName} mobile={a.customer.mobile} onClose={() => setLink(null)} />}
       {repeating && a && <RepeatDialog appointment={a} timezone={timezone} onClose={() => setRepeating(false)} />}
+      {editingDetails && a && <DetailsDialog appointment={a} fields={activeFields} onClose={() => setEditingDetails(false)} />}
       {stopping && a?.series && <StopRepeatsDialog id={a.id} later={a.series.later} onClose={() => setStopping(false)} />}
     </>
   );
@@ -187,6 +206,33 @@ function StopRepeatsDialog({ id, later, onClose }: { id: string; later: number; 
     <Modal open onOpenChange={(o) => !o && onClose()} title="Cancel this and later visits?" description={`This visit and the ${later === 1 ? 'next one' : `${later} after it`} will be cancelled. Earlier visits stay booked.`} size="sm"
       footer={<><Button variant="outline" onClick={onClose}>Keep them</Button><Button variant="danger" loading={stop.isPending} onClick={() => stop.mutate()}>Cancel {later + 1} visits</Button></>}>
       <Field label="Reason" optional><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: moving away" /></Field>
+    </Modal>
+  );
+}
+
+/** Change the answers to the business's own appointment fields. No message goes to the customer. */
+function DetailsDialog({ appointment, fields, onClose }: { appointment: AppointmentDto; fields: CustomFieldDto[]; onClose: () => void }) {
+  const refresh = useRefreshAppointments();
+  const [answers, setAnswers] = useState<CustomAnswers>(() => startingAnswers(fields, appointment.customValues));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: () => api.put<AppointmentDto>(`/appointments/${appointment.id}`, { version: appointment.version, notifyCustomer: false, customValues: answers }),
+    onSuccess: () => { refresh(); toast.success('Details saved'); onClose(); },
+    onError: (e) => setErrors(customFieldErrors(e)),
+  });
+  const submit = () => {
+    const problems = checkAnswers(fields, answers, appointment.customValues);
+    setErrors(problems);
+    if (Object.keys(problems).length === 0) save.mutate();
+  };
+  const err = save.error && Object.keys(errors).length === 0 ? friendlyError(save.error) : null;
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Booking details" description={`${appointment.customer.fullName} · ${appointment.bookingNumber}`} persistent
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={submit}>Save details</Button></>}>
+      <div className="space-y-4">
+        {err && <InlineNotice tone="danger" title={err.title}>{err.message}</InlineNotice>}
+        <CustomFieldInputs fields={fields} answers={answers} onChange={setAnswers} errors={errors} />
+      </div>
     </Modal>
   );
 }

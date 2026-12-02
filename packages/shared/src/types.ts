@@ -1,4 +1,5 @@
 import type { SubscriptionInfo } from './subscription.js';
+import type { CustomValues } from './custom-fields.js';
 import type { ThemeMode } from './theme.js';
 import type { Industry, WordingKey } from './wording.js';
 // Response DTOs returned by the API. Money is minor units; instants are ISO-8601 UTC strings; dates are YYYY-MM-DD.
@@ -163,6 +164,8 @@ export interface CustomerDetail {
   referredBy: { id: string; fullName: string } | null;
   notes: string | null;
   tags: string[];
+  /** Answers to the business's own client questions, by field key. */
+  customValues: CustomValues;
   creditLimit: number | null;
   marketingConsent: boolean;
   marketingConsentAt: string | null;
@@ -372,6 +375,8 @@ export interface AppointmentDto {
   items: AppointmentItemDto[];
   notes: string | null;
   internalNotes: string | null;
+  /** Answers to the business's own appointment questions, by field key. */
+  customValues: CustomValues;
   arrivedAt: string | null;
   checkedInAt: string | null;
   serviceStartedAt: string | null;

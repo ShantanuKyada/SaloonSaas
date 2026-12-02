@@ -67,6 +67,8 @@ export async function repeatAppointment(tx: Tx, auth: AuthContext, orgId: string
   const people = [...new Set(items.map((i) => i.staffId!))];
   const staffNames = async (ids: string[]) => (await tx.selectFrom('staff').select(['id', 'displayName']).where('id', 'in', ids).execute()).map((s) => s.displayName);
   const result: RepeatResult = { seriesId: series.id, booked: [], skipped: [] };
+  // Each repeat keeps this visit's answers to the business's own fields, exactly as stored.
+  const sameAnswers = sql<string>`(select custom_values from appointments where id = ${a.id})`;
   const base = { branchId: a.branchId, customerId: a.customerId, source: opts.via === 'customer' ? ('online' as const) : (a.source as AppointmentSource), status: 'scheduled' as const, notes: a.notes, internalNotes: null, notifyCustomer: false, allowOutsideHours: false };
 
   for (let k = 1; k < opts.times; k += 1) {
@@ -80,7 +82,7 @@ export async function repeatAppointment(tx: Tx, auth: AuthContext, orgId: string
       const attempt = await tryBooking(tx, () => createAppointment(tx, auth, { ...base, items: items.map((i) => ({ serviceId: i.serviceId, staffId: i.staffId!, startAt: shift(i.startAt!) })) }));
       if (attempt.id) {
         result.booked.push({ id: attempt.id, startAt, staffNames: await staffNames(people), staffChanged: false });
-        await tx.updateTable('appointments').set({ seriesId: series.id }).where('id', '=', attempt.id).execute();
+        await tx.updateTable('appointments').set({ seriesId: series.id, customValues: sameAnswers }).where('id', '=', attempt.id).execute();
         continue;
       }
       reason = attempt.reason;
@@ -110,7 +112,7 @@ export async function repeatAppointment(tx: Tx, auth: AuthContext, orgId: string
       const attempt = await tryBooking(tx, () => createAppointment(tx, auth, { ...base, items: sequential }));
       if (attempt.id) {
         result.booked.push({ id: attempt.id, startAt, staffNames: [person.displayName], staffChanged: !(people.length === 1 && people[0] === person.staffId) });
-        await tx.updateTable('appointments').set({ seriesId: series.id }).where('id', '=', attempt.id).execute();
+        await tx.updateTable('appointments').set({ seriesId: series.id, customValues: sameAnswers }).where('id', '=', attempt.id).execute();
         continue;
       }
       reason = attempt.reason;

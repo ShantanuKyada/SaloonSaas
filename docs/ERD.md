@@ -1,13 +1,13 @@
 # Entity-relationship diagrams
 
-Generated from the live schema by `npm run db:erd -w @salon/api` (75 tables, 21 migrations applied). Do not edit by hand:
+Generated from the live schema by `npm run db:erd -w @salon/api` (76 tables, 22 migrations applied). Do not edit by hand:
 re-run the script after adding a migration. Only key columns are shown; the SQL migrations in
 `apps/api/src/db/migrations` are the full definition.
 
 Conventions that hold for every table below:
 
 * UUID primary keys; `timestamptz` for every instant; money in integer minor units (paise); statuses are text with CHECK constraints.
-* Tenant-owned tables have `organization_id` and **row-level security** (72 tables). The runtime database role is not the table owner, so
+* Tenant-owned tables have `organization_id` and **row-level security** (73 tables). The runtime database role is not the table owner, so
   the policies always apply; migrations run as a separate owner role.
 * Foreign keys to tenant-owned tables are composite `(organization_id, id)`, so a row can never point at another tenant's data.
 
@@ -295,7 +295,7 @@ erDiagram
 
 ## Customers and appointments
 
-`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers' private self-service links.
+`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers' private self-service links. `custom_fields` are a business's own fields on clients and appointments; the answers live in `customers.custom_values` and `appointments.custom_values`, keyed by the field's key.
 
 ```mermaid
 erDiagram
@@ -313,6 +313,10 @@ erDiagram
   customers ||--o{ customer_links : "customer_id"
   customers ||--o{ customer_packages : "customer_id"
   customers ||--o{ customer_stats : "customer_id"
+  custom_fields {
+    uuid id PK
+    text status
+  }
   customers {
     uuid id PK
     text full_name
