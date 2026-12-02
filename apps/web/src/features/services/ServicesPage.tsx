@@ -18,7 +18,7 @@ import { useCan } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtDuration } from '@/lib/format';
 import { friendlyError } from '@/lib/errors';
-import { qk, useCategories, useExpertise, useServices } from '@/lib/queries';
+import { qk, useCategories, useExpertise, usePlaces, useServices } from '@/lib/queries';
 
 type FormIn = z.input<typeof serviceSchema>;
 type FormOut = z.output<typeof serviceSchema>;
@@ -77,6 +77,7 @@ function ServiceDrawer({ service, onClose }: { service: ServiceDto | null; onClo
   const { branches } = useBranch();
   const categories = useCategories();
   const expertise = useExpertise();
+  const places = usePlaces();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<FormIn, unknown, FormOut>({
     resolver: zodResolver(serviceSchema),
@@ -93,6 +94,7 @@ function ServiceDrawer({ service, onClose }: { service: ServiceDto | null; onClo
       allBranches: service?.allBranches ?? true,
       branches: service?.branches ?? [],
       expertiseIds: service?.expertiseIds ?? [],
+      resourceTypeId: service?.resourceTypeId ?? null,
       onlineBookable: service?.onlineBookable ?? true,
       status: (service?.status as FormIn['status']) ?? 'active',
     },
@@ -124,6 +126,14 @@ function ServiceDrawer({ service, onClose }: { service: ServiceDto | null; onClo
           <Field label="Price" required error={errors.price?.message}><MoneyInput value={v.price ?? 0} onChange={(m) => form.setValue('price', m ?? 0, { shouldDirty: true })} /></Field>
           <Field label="Tax rate" optional hint="Leave empty to use the salon’s default."><Input type="number" min={0} max={100} step={0.5} suffix="%" value={v.taxRateBp == null ? '' : v.taxRateBp / 100} onChange={(e) => form.setValue('taxRateBp', e.target.value === '' ? null : Math.round(Number(e.target.value) * 100), { shouldDirty: true })} /></Field>
           <Field label="For" optional><Select {...form.register('gender')}>{SERVICE_GENDERS.map((g) => <option key={g} value={g}>{g === 'unisex' ? 'Everyone' : g === 'female' ? 'Women' : 'Men'}</option>)}</Select></Field>
+          {(places.data?.length ?? 0) > 0 && (
+            <Field label="Done on" optional hint="Limits how many of these run at once to the number a branch has (Services → Chairs & stations).">
+              <Select value={v.resourceTypeId ?? ''} onChange={(e) => form.setValue('resourceTypeId', e.target.value || null, { shouldDirty: true })}>
+                <option value="">No particular chair or station</option>
+                {places.data!.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            </Field>
+          )}
           <Field label="Status"><Select {...form.register('status')}><option value="active">Active</option><option value="inactive">Inactive (hidden from booking)</option></Select></Field>
           <Field label="Description" optional className="sm:col-span-2"><Textarea rows={2} {...form.register('description')} /></Field>
         </div>

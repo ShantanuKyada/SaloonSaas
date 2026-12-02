@@ -58,6 +58,7 @@ const routes: RouteObject[] = [
           guarded(['services.manage'], [
             { path: 'services/categories', ...page(() => import('@/features/services/CategoriesPage'), 'Categories') },
             { path: 'services/expertise', ...page(() => import('@/features/services/ExpertisePage'), 'Expertise') },
+            { path: 'services/stations', ...page(() => import('@/features/services/StationsPage'), 'Chairs & stations') },
           ]),
           guarded(['packages.manage'], [{ path: 'services/packages', ...page(() => import('@/features/services/PackagesPage'), 'Packages and combos') }]),
           guarded(['offers.manage'], [{ path: 'services/offers', ...page(() => import('@/features/services/OffersPage'), 'Offers') }]),

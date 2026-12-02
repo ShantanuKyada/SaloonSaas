@@ -1,4 +1,4 @@
-import type { AppointmentDto, CustomerDetail, ServiceDto, StaffListItem } from '@salon/shared';
+import type { AppointmentDto, CustomerDetail, ResourceTypeDto, ServiceDto, StaffListItem } from '@salon/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -10,6 +10,7 @@ export const qk = {
   staff: (branchId?: string, serviceId?: string) => ['staff', branchId ?? 'all', serviceId ?? 'any'] as const,
   categories: ['service-categories'] as const,
   expertise: ['expertise'] as const,
+  places: ['resources'] as const,
   customer: (id: string) => ['customer', id] as const,
   customer360: (id: string) => ['customer-360', id] as const,
   appointment: (id: string) => ['appointment', id] as const,
@@ -43,6 +44,11 @@ export function useCategories() {
 
 export function useExpertise() {
   return useQuery({ queryKey: qk.expertise, queryFn: () => api.get<Array<{ id: string; name: string; description: string | null; staffCount: number; serviceCount: number }>>('/expertise'), staleTime: 60_000 });
+}
+
+/** Chairs and stations: how many each branch has and the services that need them. */
+export function usePlaces() {
+  return useQuery({ queryKey: qk.places, queryFn: () => api.get<ResourceTypeDto[]>('/resources'), staleTime: 60_000 });
 }
 
 export function useCustomer(id: string | undefined) {

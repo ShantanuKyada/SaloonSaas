@@ -62,6 +62,8 @@ export const serviceSchema = z
       .array(z.object({ branchId: zId, priceOverride: zMoney.nullish() }))
       .default([]),
     expertiseIds: z.array(zId).default([]),
+    /** The kind of chair or station the service needs (null: none). Left out: unchanged. */
+    resourceTypeId: zId.nullish(),
     onlineBookable: z.boolean().default(true),
     sortOrder: z.number().int().min(0).max(9999).default(0),
     status: z.enum(['active', 'inactive', 'archived']).default('active'),
@@ -71,6 +73,19 @@ export const serviceSchema = z
     path: ['branches'],
   });
 export type ServiceInput = z.input<typeof serviceSchema>;
+
+// ───────────── Chairs and stations ─────────────
+/**
+ * A kind of place a service is done on ("Hair chair", "Facial bed") and how many each branch has. A branch left out
+ * keeps its number; `quantity: null` removes the limit there. `serviceIds`, when given, is the full list of services
+ * that need it.
+ */
+export const resourceTypeSchema = z.object({
+  name: z.string().trim().min(2, 'At least 2 characters').max(60),
+  quantities: z.array(z.object({ branchId: zId, quantity: z.number().int().min(0).max(500).nullable() })).max(200).default([]),
+  serviceIds: z.array(zId).max(1000).optional(),
+});
+export type ResourceTypeInput = z.input<typeof resourceTypeSchema>;
 
 // ───────────── Staff ─────────────
 export const staffSchema = z.object({

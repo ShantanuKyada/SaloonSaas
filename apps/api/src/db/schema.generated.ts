@@ -202,6 +202,14 @@ export interface BranchHours {
   weekday: number;
 }
 
+export interface BranchResources {
+  branchId: string;
+  organizationId: string;
+  quantity: number;
+  resourceTypeId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Campaigns {
   body: string;
   channel: string;
@@ -784,6 +792,14 @@ export interface Refunds {
   refundNumber: string;
 }
 
+export interface ResourceTypes {
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  name: string;
+  organizationId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface RolePermissions {
   organizationId: string;
   permissionKey: string;
@@ -855,6 +871,7 @@ export interface Services {
   onlineBookable: Generated<boolean>;
   organizationId: string;
   price: Int8;
+  resourceTypeId: string | null;
   sortOrder: Generated<number>;
   status: Generated<string>;
   taxRateBp: number | null;
@@ -1069,6 +1086,7 @@ export interface DB {
   auditLogs: AuditLogs;
   branches: Branches;
   branchHours: BranchHours;
+  branchResources: BranchResources;
   campaigns: Campaigns;
   consentEvents: ConsentEvents;
   customerAccounts: CustomerAccounts;
@@ -1107,6 +1125,7 @@ export interface DB {
   permissions: Permissions;
   refreshTokens: RefreshTokens;
   refunds: Refunds;
+  resourceTypes: ResourceTypes;
   rolePermissions: RolePermissions;
   roles: Roles;
   segments: Segments;

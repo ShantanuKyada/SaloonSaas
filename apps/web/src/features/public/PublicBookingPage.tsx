@@ -46,7 +46,7 @@ export function Component() {
     onSuccess: setDone,
     onError: (e) => {
       if (e instanceof ApiError) setErrors(Object.fromEntries(Object.entries(e.fieldErrors).map(([k, m]) => [k.replace(/^customer\./, ''), m])));
-      if (e instanceof ApiError && e.errorCode === 'APPOINTMENT_CONFLICT') { setSlot(null); setStep(1); }
+      if (e instanceof ApiError && (e.errorCode === 'APPOINTMENT_CONFLICT' || e.errorCode === 'CAPACITY_FULL')) { setSlot(null); setStep(1); }
       setError(friendlyError(e).message);
     },
   });

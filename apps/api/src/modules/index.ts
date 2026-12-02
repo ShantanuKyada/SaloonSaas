@@ -6,7 +6,7 @@ import { attendanceRoutes, biometricWebhookRoutes } from './attendance/routes.js
 import { authRoutes } from './auth/routes.js';
 import { billingRoutes, ledgerRoutes, outstandingRoutes, paymentRoutes } from './billing/routes.js';
 import { branchRoutes, holidayRoutes } from './branches/routes.js';
-import { categoryRoutes, expertiseRoutes, serviceRoutes } from './catalog/routes.js';
+import { categoryRoutes, expertiseRoutes, resourceRoutes, serviceRoutes } from './catalog/routes.js';
 import { customerRoutes, segmentRoutes } from './customers/routes.js';
 import { customerPackageRoutes, offerRoutes, packageRoutes } from './offers/routes.js';
 import { dashboardRoutes } from './dashboards/routes.js';
@@ -35,6 +35,7 @@ const modules: ModuleRouter[] = [
   expertiseRoutes,
   categoryRoutes,
   serviceRoutes,
+  resourceRoutes,
   staffRoutes,
   leaveRoutes,
   timeBlockRoutes,

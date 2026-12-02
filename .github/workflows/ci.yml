@@ -53,6 +53,11 @@ jobs:
       - name: Create database roles and databases
         run: npm run db:setup
       - run: npm test
+      - name: Database diagram (docs/ERD.md) matches the migrations
+        run: |
+          npm run db:migrate
+          npm run db:erd -w @salon/api
+          git diff --exit-code docs/ERD.md || { echo "::error::docs/ERD.md is out of date. Run npm run db:erd -w @salon/api and commit it."; exit 1; }
       - run: npm run build
       - name: Dependency audit (production dependencies must have no high or critical findings)
         run: npm audit --omit=dev --audit-level=high

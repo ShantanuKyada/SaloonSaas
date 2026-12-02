@@ -110,6 +110,13 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
   tomorrow, a team member with no services).
 * **Services:** price, time, category, who can do it, which branches. *Packages & combos* and *Offers* (percentage or fixed,
   dates, days of the week, first-visit, birthday, loyalty, usage limits).
+* **Services → Chairs & stations:** for when you have more people than places. With 15 stylists but 8 hair chairs, add
+  *Hair chair*, enter 8 for the branch and tick the services done on it. The salon then never books a 9th of those services
+  at the same time: the free times on the booking screen skip the full ones, a free stylist shows *No Hair chair free*, and
+  a booking that would need one too many is refused with *No Hair chair is free at 11:00 AM: all 8 are in use*. A chair
+  stays in use until the service's clean-up time ends, and two hair services in one booking need two chairs. Leave a branch
+  empty for no limit there. Do the same for facial beds, pedicure stations or spa rooms. Changing a number never touches
+  bookings already made. A service's chair or station can also be chosen in the service itself (*Done on*).
 * **Customers → Customer groups:** describe who you want ("not visited in 60 days"), see the count change as you type, then
   **Campaigns** to message them. Only customers who agreed to offers are ever contacted.
 * **Reports:** pick a report, a date range and filters; view it, print it or *Download for Excel*. Everything on screen is also

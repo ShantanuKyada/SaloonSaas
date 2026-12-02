@@ -5,6 +5,7 @@ import { localDateOf } from '../../core/time.js';
 import type { BranchRow, OrgSettings } from '../../core/validation.js';
 import { advisoryLock, type Tx } from '../../db/tenant.js';
 import { assertPackageSellable, loadPackages } from '../billing/resolve.js';
+import { firstPlaceProblem, loadPlaceLimits, placeFullMessage } from '../scheduling/capacity.js';
 import { checkBooking, type Interval } from '../scheduling/engine.js';
 import { effectiveBuffer, loadDayContext, loadServicesForBranch, loadStaffDays, type DayContext } from '../scheduling/loader.js';
 
@@ -111,6 +112,7 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
   const extraBusy = new Map<string, Interval[]>();
   const now = Date.now();
   const plans: ItemPlan[] = [];
+  const unchangedItems: boolean[] = [];
   const visitDate = items[0]?.startAt ? localDateOf(new Date(items[0].startAt), tz) : localDateOf(new Date(), tz);
   const bought = await checkPackagesBought(tx, { orgId: o.orgId, branchId: o.branch.id, customerId: o.customerId, date: visitDate, checkSale: o.checkPackageSale ?? true }, items);
 
@@ -187,6 +189,7 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
     if (item.buyPackageId) price = 0; // paid by the package sold on the visit's bill
 
     const unchanged = o.existing?.some((e) => e.serviceId === item.serviceId && e.staffId === item.staffId && e.startAt?.getTime() === start) ?? false;
+    unchangedItems.push(unchanged);
     const problem = checkBooking({
       staff: staffDay,
       start,
@@ -220,6 +223,25 @@ export async function planItems(tx: Tx, items: AppointmentItemInput[], o: PlanOp
       buyPackagePrice: item.buyPackageId ? bought.get(item.buyPackageId)!.price : 0,
       sortOrder: index,
     });
+  }
+
+  // Chairs and stations: each service needs a free one of its kind at the branch for as long as it holds it. Services
+  // left as they were, or already over, are not checked again (a limit set later must not block editing them).
+  const needs = plans.map((p) => ({ typeId: services.get(p.serviceId)!.resourceTypeId, start: p.startAt!.getTime(), end: p.blockedUntil!.getTime() }));
+  if (needs.some((n) => n.typeId)) {
+    const limits = await loadPlaceLimits(tx, {
+      orgId: o.orgId,
+      branchId: o.branch.id,
+      typeIds: needs.map((n) => n.typeId),
+      window: { start: Math.min(...needs.map((n) => n.start)), end: Math.max(...needs.map((n) => n.end)) },
+      excludeAppointmentId: o.excludeAppointmentId,
+      lock: true,
+    });
+    const full = firstPlaceProblem(limits, needs, (i) => !unchangedItems[i] && needs[i]!.end > now);
+    if (full) {
+      const serviceId = plans[full.index]!.serviceId;
+      throw new AppError(409, 'CAPACITY_FULL', placeFullMessage(full.limit, services.get(serviceId)!.name, full.at, fmtTime), { serviceId, itemIndex: full.index, resourceTypeId: full.limit.typeId });
+    }
   }
   return plans;
 }

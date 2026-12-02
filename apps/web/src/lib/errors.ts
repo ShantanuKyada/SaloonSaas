@@ -13,6 +13,7 @@ export interface FriendlyError {
 
 const HINTS: Record<string, string[]> = {
   APPOINTMENT_CONFLICT: ['Choose another team member', 'Choose another time'],
+  CAPACITY_FULL: ['Choose another time', 'Or another branch'],
   STAFF_ON_LEAVE: ['Choose another team member', 'Choose another day'],
   STAFF_NOT_WORKING: ['Choose another team member', 'Choose another day'],
   STAFF_UNAVAILABLE: ['Choose another team member', 'Choose another time'],
@@ -40,6 +41,7 @@ const HINTS: Record<string, string[]> = {
 
 const TITLES: Record<string, string> = {
   APPOINTMENT_CONFLICT: 'That time is no longer free',
+  CAPACITY_FULL: 'No chair or station free then',
   VALIDATION_ERROR: 'Please check the details',
   NETWORK: "You're offline",
   FORBIDDEN: 'You don’t have access to this',
