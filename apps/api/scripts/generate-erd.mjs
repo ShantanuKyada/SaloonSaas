@@ -12,12 +12,12 @@ const DOMAINS = [
   {
     title: 'Tenancy, users and access control',
     blurb: 'Every tenant-owned table carries `organization_id`; branch-scoped data also carries `branch_id`. Users reach branches through `user_branches` and permissions through their role.',
-    tables: ['organizations', 'organization_settings', 'organization_integrations', 'branches', 'branch_hours', 'holidays', 'users', 'user_branches', 'roles', 'role_permissions', 'permissions', 'refresh_tokens'],
+    tables: ['organizations', 'organization_settings', 'organization_integrations', 'branches', 'branch_hours', 'holidays', 'users', 'user_branches', 'user_recovery_codes', 'roles', 'role_permissions', 'permissions', 'refresh_tokens'],
   },
   {
-    title: 'Services, packages and offers',
-    blurb: 'The catalogue. Services belong to a category, require expertise and are priced per branch when needed. Packages bundle services; offers discount bills.',
-    tables: ['service_categories', 'services', 'service_branches', 'service_expertise', 'expertise', 'packages', 'package_items', 'package_branches', 'offers', 'offer_services', 'offer_categories', 'offer_branches', 'offer_customers'],
+    title: 'Services, chairs and stations, packages and offers',
+    blurb: 'The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills.',
+    tables: ['service_categories', 'services', 'service_branches', 'service_expertise', 'expertise', 'resource_types', 'branch_resources', 'packages', 'package_items', 'package_branches', 'offers', 'offer_services', 'offer_categories', 'offer_branches', 'offer_customers'],
   },
   {
     title: 'Staff, schedules and attendance',
@@ -26,8 +26,8 @@ const DOMAINS = [
   },
   {
     title: 'Customers and appointments',
-    blurb: '`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level.',
-    tables: ['customers', 'customer_stats', 'customer_packages', 'customer_package_items', 'segments', 'appointments', 'appointment_items', 'appointment_events'],
+    blurb: '`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers\' private self-service links.',
+    tables: ['customers', 'customer_stats', 'customer_links', 'customer_packages', 'customer_package_items', 'segments', 'appointment_series', 'appointments', 'appointment_items', 'appointment_events', 'appointment_change_requests'],
   },
   {
     title: 'Billing, payments and the ledger',
@@ -35,9 +35,9 @@ const DOMAINS = [
     tables: ['invoices', 'invoice_items', 'payments', 'payment_allocations', 'refunds', 'ledger_entries', 'ledger_adjustments', 'customer_accounts', 'offer_redemptions', 'package_redemptions', 'document_sequences'],
   },
   {
-    title: 'Notifications, consent and platform tables',
-    blurb: '`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker.',
-    tables: ['notification_templates', 'notifications', 'campaigns', 'customer_notification_preferences', 'consent_events', 'audit_logs', 'idempotency_keys', 'job_state'],
+    title: 'Notifications, support and platform tables',
+    blurb: '`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker. `staff_notifications` is the team\'s in-app bell. `support_tickets` and their messages are the salon\'s conversations with the SalonOS team.',
+    tables: ['notification_templates', 'notifications', 'staff_notifications', 'campaigns', 'customer_notification_preferences', 'consent_events', 'support_tickets', 'support_ticket_messages', 'audit_logs', 'idempotency_keys', 'job_state'],
   },
 ];
 
@@ -131,6 +131,7 @@ out += `## Where each rule is enforced
 | Rule | Enforced by |
 | --- | --- |
 | No double-booking of a team member | exclusion constraint \`appointment_items_no_staff_overlap\` (gist on staff + time range) plus a per-staff advisory lock in the service layer |
+| No more services at once than a branch has chairs or stations | every booking path counts overlapping services of that kind under a per-branch, per-kind advisory lock (taken after the staff locks) |
 | Tenant isolation | row-level security policies on \`app.org_id\`; composite foreign keys \`(organization_id, id)\` |
 | Ledger and audit trail can never be edited or deleted | the runtime role has no UPDATE or DELETE on \`ledger_entries\`, \`audit_logs\`, \`appointment_events\`, \`invoice_items\`, \`refunds\`, \`ledger_adjustments\`, and no DELETE on \`invoices\`, \`payments\`, \`payment_allocations\` |
 | Customer balance equals the sum of their ledger | \`customer_accounts\` is written only by a security-definer trigger on \`ledger_entries\`; \`GET /ledger/reconcile\` and the restore script verify it |

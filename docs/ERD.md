@@ -1,13 +1,13 @@
 # Entity-relationship diagrams
 
-Generated from the live schema by `npm run db:erd -w @salon/api` (62 tables, 8 migrations applied). Do not edit by hand:
+Generated from the live schema by `npm run db:erd -w @salon/api` (71 tables, 19 migrations applied). Do not edit by hand:
 re-run the script after adding a migration. Only key columns are shown; the SQL migrations in
 `apps/api/src/db/migrations` are the full definition.
 
 Conventions that hold for every table below:
 
 * UUID primary keys; `timestamptz` for every instant; money in integer minor units (paise); statuses are text with CHECK constraints.
-* Tenant-owned tables have `organization_id` and **row-level security** (59 tables). The runtime database role is not the table owner, so
+* Tenant-owned tables have `organization_id` and **row-level security** (68 tables). The runtime database role is not the table owner, so
   the policies always apply; migrations run as a separate owner role.
 * Foreign keys to tenant-owned tables are composite `(organization_id, id)`, so a row can never point at another tenant's data.
 
@@ -26,6 +26,7 @@ erDiagram
   organizations ||--o{ organization_integrations : "org"
   organizations ||--o{ organization_settings : "org"
   organizations ||--o{ roles : "org"
+  organizations ||--o{ user_recovery_codes : "org"
   organizations ||--o{ users : "org"
   permissions ||--o{ role_permissions : "permission_key"
   roles ||--o{ role_permissions : "role_id"
@@ -33,6 +34,7 @@ erDiagram
   users ||--o{ branches : "manager_user_id"
   users ||--o{ refresh_tokens : "user_id"
   users ||--o{ user_branches : "user_id"
+  users ||--o{ user_recovery_codes : "user_id"
   organizations {
     uuid id PK
     citext code
@@ -77,6 +79,10 @@ erDiagram
     uuid user_id PK
     uuid branch_id PK
   }
+  user_recovery_codes {
+    uuid id PK
+    uuid user_id FK
+  }
   roles {
     uuid id PK
     text name
@@ -94,9 +100,9 @@ erDiagram
   }
 ```
 
-## Services, packages and offers
+## Services, chairs and stations, packages and offers
 
-The catalogue. Services belong to a category, require expertise and are priced per branch when needed. Packages bundle services; offers discount bills.
+The catalogue. Services belong to a category, require expertise and are priced per branch when needed. A service may need a kind of chair or station (`resource_types`); `branch_resources` says how many each branch has. Packages bundle services; offers discount bills.
 
 ```mermaid
 erDiagram
@@ -107,6 +113,8 @@ erDiagram
   offers ||--o{ offer_services : "offer_id"
   packages ||--o{ package_branches : "package_id"
   packages ||--o{ package_items : "package_id"
+  resource_types ||--o{ branch_resources : "resource_type_id"
+  resource_types ||--o{ services : "resource_type_id"
   service_categories ||--o{ offer_categories : "category_id"
   service_categories ||--o{ services : "category_id"
   services ||--o{ offer_services : "service_id"
@@ -125,6 +133,7 @@ erDiagram
     text name
     text status
     uuid created_by FK
+    uuid resource_type_id FK
   }
   service_branches {
     uuid service_id PK
@@ -138,6 +147,14 @@ erDiagram
     uuid id PK
     text name
     text status
+  }
+  resource_types {
+    uuid id PK
+    citext name
+  }
+  branch_resources {
+    uuid branch_id PK
+    uuid resource_type_id PK
   }
   packages {
     uuid id PK
@@ -258,15 +275,20 @@ erDiagram
 
 ## Customers and appointments
 
-`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level.
+`appointment_items` holds one row per service; an exclusion constraint on (staff, time range) makes double-booking impossible at the database level. `appointment_series` links repeating visits; `appointment_change_requests` are team members asking the front desk to move a booking; `customer_links` are customers' private self-service links.
 
 ```mermaid
 erDiagram
+  appointment_series ||--o{ appointments : "series_id"
+  appointments ||--o{ appointment_change_requests : "appointment_id"
   appointments ||--o{ appointment_events : "appointment_id"
   appointments ||--o{ appointment_items : "appointment_id"
+  appointments ||--o{ customer_links : "appointment_id"
   customer_package_items ||--o{ appointment_items : "customer_package_item_id"
   customer_packages ||--o{ customer_package_items : "customer_package_id"
+  customers ||--o{ appointment_series : "customer_id"
   customers ||--o{ appointments : "customer_id"
+  customers ||--o{ customer_links : "customer_id"
   customers ||--o{ customer_packages : "customer_id"
   customers ||--o{ customer_stats : "customer_id"
   customers {
@@ -282,6 +304,11 @@ erDiagram
   }
   customer_stats {
     uuid customer_id PK
+  }
+  customer_links {
+    uuid id PK
+    uuid customer_id FK
+    uuid appointment_id FK
   }
   customer_packages {
     uuid id PK
@@ -302,6 +329,12 @@ erDiagram
     text name
     uuid created_by FK
   }
+  appointment_series {
+    uuid id PK
+    uuid branch_id FK
+    uuid customer_id FK
+    uuid created_by FK
+  }
   appointments {
     uuid id PK
     uuid branch_id FK
@@ -314,6 +347,7 @@ erDiagram
     uuid invoice_id FK
     uuid created_by FK
     uuid updated_by FK
+    uuid series_id FK
   }
   appointment_items {
     uuid id PK
@@ -326,11 +360,21 @@ erDiagram
     timestamptz blocked_until
     uuid customer_package_item_id FK
     text status
+    uuid buy_package_id FK
   }
   appointment_events {
     bigint id PK
     uuid appointment_id FK
     uuid actor_user_id FK
+  }
+  appointment_change_requests {
+    uuid id PK
+    uuid branch_id FK
+    uuid appointment_id FK
+    uuid staff_id FK
+    uuid requested_by FK
+    text status
+    uuid decided_by FK
   }
 ```
 
@@ -434,13 +478,14 @@ erDiagram
   }
 ```
 
-## Notifications, consent and platform tables
+## Notifications, support and platform tables
 
-`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker.
+`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker. `staff_notifications` is the team's in-app bell. `support_tickets` and their messages are the salon's conversations with the SalonOS team.
 
 ```mermaid
 erDiagram
   campaigns ||--o{ notifications : "campaign_id"
+  support_tickets ||--o{ support_ticket_messages : "ticket_id"
   notification_templates {
     uuid id PK
     text name
@@ -452,6 +497,13 @@ erDiagram
     uuid campaign_id FK
     text status
     uuid created_by FK
+    uuid staff_id FK
+  }
+  staff_notifications {
+    uuid id PK
+    uuid branch_id FK
+    uuid staff_id FK
+    uuid appointment_id FK
   }
   campaigns {
     uuid id PK
@@ -468,6 +520,17 @@ erDiagram
     uuid id PK
     uuid customer_id FK
     uuid recorded_by FK
+  }
+  support_tickets {
+    uuid id PK
+    uuid branch_id FK
+    text status
+    uuid created_by FK
+  }
+  support_ticket_messages {
+    uuid id PK
+    uuid ticket_id FK
+    uuid author_id FK
   }
   audit_logs {
     bigint id PK
@@ -486,6 +549,7 @@ erDiagram
 | Rule | Enforced by |
 | --- | --- |
 | No double-booking of a team member | exclusion constraint `appointment_items_no_staff_overlap` (gist on staff + time range) plus a per-staff advisory lock in the service layer |
+| No more services at once than a branch has chairs or stations | every booking path counts overlapping services of that kind under a per-branch, per-kind advisory lock (taken after the staff locks) |
 | Tenant isolation | row-level security policies on `app.org_id`; composite foreign keys `(organization_id, id)` |
 | Ledger and audit trail can never be edited or deleted | the runtime role has no UPDATE or DELETE on `ledger_entries`, `audit_logs`, `appointment_events`, `invoice_items`, `refunds`, `ledger_adjustments`, and no DELETE on `invoices`, `payments`, `payment_allocations` |
 | Customer balance equals the sum of their ledger | `customer_accounts` is written only by a security-definer trigger on `ledger_entries`; `GET /ledger/reconcile` and the restore script verify it |
