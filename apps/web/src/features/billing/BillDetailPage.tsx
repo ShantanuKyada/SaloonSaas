@@ -1,4 +1,4 @@
-import { PAYMENT_METHOD_LABELS, formatPercentBp, type InvoiceDto } from '@salon/shared';
+import { BRAND, PAYMENT_METHOD_LABELS, formatPercentBp, type InvoiceDto } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, MessageCircle, Printer, Scale, Wallet } from 'lucide-react';
 import { useState } from 'react';
@@ -117,6 +117,7 @@ export function Component() {
         )}
         {inv.notes && <p className="mt-4 text-sm text-muted">Note: {inv.notes}</p>}
         <p className="mt-5 text-center text-xs text-muted">{inv.organization.receiptFooter ?? 'Thank you for visiting!'}</p>
+        <p className="mt-1 text-center text-[10px] text-muted">{BRAND.poweredBy}</p>
       </Card>
 
       {inv.status === 'issued' && (

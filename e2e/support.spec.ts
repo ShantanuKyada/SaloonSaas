@@ -2,10 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { USERS, signInAs, uniqueName } from './helpers';
 
-// Help & support: the front desk reports a problem, the SalonOS team answers, the salon sees the reply and closes it.
+// Help & support: the front desk reports a problem, the AMS team answers, the salon sees the reply and closes it.
 
 test.describe('Support tickets', () => {
-  test('the desk reports a problem, the SalonOS team replies, and the salon marks it sorted', async ({ page, browser }) => {
+  test('the desk reports a problem, the AMS team replies, and the salon marks it sorted', async ({ page, browser }) => {
     const subject = uniqueName('Receipt prints twice');
 
     // The receptionist reports it from the account menu, on the screen where it happened.
@@ -16,11 +16,11 @@ test.describe('Support tickets', () => {
     await drawer.getByLabel('What is it about?').selectOption({ label: 'Something is not working' });
     await drawer.getByLabel('Title').fill(subject);
     await drawer.getByLabel('Details').fill('Every receipt prints two copies since this morning.');
-    await drawer.getByRole('button', { name: 'Send to SalonOS' }).click();
+    await drawer.getByRole('button', { name: 'Send to AMS support' }).click();
     await expect(page.getByRole('heading', { name: subject })).toBeVisible();
     await expect(page.getByText('Raised', { exact: true })).toBeVisible();
 
-    // The SalonOS team sees it waiting, replies, and leaves it pending with the salon.
+    // The AMS team sees it waiting, replies, and leaves it pending with the salon.
     const team = await (await browser.newContext()).newPage();
     await signInAs(team, USERS.platform, '/platform/support');
     await team.getByRole('table').getByText(subject).click();

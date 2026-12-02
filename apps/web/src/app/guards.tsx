@@ -1,4 +1,4 @@
-import type { FeatureKey, Permission } from '@salon/shared';
+import { BRAND, type FeatureKey, type Permission } from '@salon/shared';
 import { Lock } from 'lucide-react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { Spinner } from '@/components/ui/display';
@@ -49,8 +49,8 @@ function FeatureOff() {
   return (
     <div className="mx-auto max-w-md py-16 text-center">
       <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-surface-2 text-muted"><Lock className="size-6" aria-hidden /></span>
-      <h1 className="text-xl font-semibold">This part of SalonOS is switched off for your salon</h1>
-      <p className="mt-2 text-muted">Contact SalonOS support if you would like it switched on.</p>
+      <h1 className="text-xl font-semibold">This part of {BRAND.name} is switched off for your business</h1>
+      <p className="mt-2 text-muted">Contact {BRAND.support} if you would like it switched on.</p>
       {homePath(user) !== here && <div className="mt-6"><ButtonLink to={homePath(user)}>Go to my home screen</ButtonLink></div>}
     </div>
   );

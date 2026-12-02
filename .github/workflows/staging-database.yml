@@ -1,6 +1,6 @@
 name: Hosted database (Supabase)
 
-# Prepares a hosted Supabase database for SalonOS: creates the salon_owner and salon_app roles, applies the
+# Prepares a hosted Supabase database for AMS: creates the salon_owner and salon_app roles, applies the
 # migrations and, if asked, loads the demo salon. Safe to run again: it only applies migrations that are new and
 # never loads demo data into a database that already has a salon. Run it from the Actions tab: "Run workflow".
 # It also runs by itself (staging, no demo data) when a change to main adds a migration, so the database is migrated
@@ -195,7 +195,7 @@ jobs:
           [ "$(curl -s -o /dev/null -w '%{http_code}' localhost:4000/ready)" = 200 ] || fail "The API cannot query the hosted database as salon_app"
           echo "API is ready: it queries the hosted database as salon_app through the transaction pooler"
           login=$(curl -s -w '\n%{http_code}' -X POST localhost:4000/api/v1/auth/login -H 'Content-Type: application/json' \
-            -H 'X-Requested-With: salonos' -d '{"identifier":"owner@glow.test","password":"Welcome@2026"}')
+            -H 'X-Requested-With: ams' -d '{"identifier":"owner@glow.test","password":"Welcome@2026"}')
           if [ "$(tail -n1 <<<"$login")" != 200 ]; then
             echo "No demo owner to sign in as (no demo data); skipped the sign-in check"
             echo "| App ready against this database | yes |" >> "$GITHUB_STEP_SUMMARY"
@@ -203,7 +203,7 @@ jobs:
           fi
           token=$(head -n1 <<<"$login" | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.accessToken')
           dashboard=$(curl -s -w '\n%{http_code}' "localhost:4000/api/v1/dashboard/owner?from=$(date -u +%Y-%m-01)&to=$(date -u +%F)" \
-            -H "Authorization: Bearer $token" -H 'X-Requested-With: salonos')
+            -H "Authorization: Bearer $token" -H 'X-Requested-With: ams')
           [ "$(tail -n1 <<<"$dashboard")" = 200 ] || fail "Signed in, but the owner dashboard failed"
           branches=$(head -n1 <<<"$dashboard" | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.branches.length')
           echo "Signed in as the demo owner; the owner dashboard covers $branches branches"

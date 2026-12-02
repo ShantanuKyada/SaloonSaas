@@ -1,4 +1,4 @@
-import { PLATFORM_TICKET_FILTERS, type PlatformTicketFilter, type SupportTicketDto } from '@salon/shared';
+import { BRAND, PLATFORM_TICKET_FILTERS, type PlatformTicketFilter, type SupportTicketDto } from '@salon/shared';
 import { useQuery } from '@tanstack/react-query';
 import { LifeBuoy } from 'lucide-react';
 import { useState } from 'react';
@@ -15,7 +15,7 @@ import { PLATFORM_TZ } from './common';
 const LABELS: Record<PlatformTicketFilter, string> = { needs_reply: 'Needs a reply', open: 'All open', raised: 'Raised', in_progress: 'In progress', pending: 'Pending', resolved: 'Resolved', not_needed: 'Not needed', all: 'All' };
 const isFilter = (v: string | null): v is PlatformTicketFilter => !!v && (PLATFORM_TICKET_FILTERS as readonly string[]).includes(v);
 
-/** Every salon's support tickets, the ones waiting for the SalonOS team first. */
+/** Every salon's support tickets, the ones waiting for the AMS team first. */
 export function Component() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -28,7 +28,7 @@ export function Component() {
   const columns: Array<Column<SupportTicketDto>> = [
     { key: 'subject', header: 'Ticket', mobile: 'title', cell: (r) => <div><p className="font-medium">{r.unread && <span className="mr-1.5 inline-block size-2 rounded-full bg-primary align-middle" aria-label="New from the salon" />}{r.subject}</p><p className="text-xs text-muted">#{r.number} · {r.organization?.name}{r.branchName ? ` · ${r.branchName}` : ''} · {r.createdByName}</p></div> },
     { key: 'status', header: 'Status', cell: (r) => <span className="flex flex-wrap gap-1.5"><TicketStatusBadge status={r.status} /><PriorityBadge priority={r.priority} /></span> },
-    { key: 'last', header: 'Last message', hideBelow: 'md', cell: (r) => <span className="text-sm">{fmtDateTime(r.lastMessageAt, PLATFORM_TZ)}<span className="block text-xs text-muted">{r.lastMessageSide === 'salon' ? 'From the salon' : 'From SalonOS'}</span></span> },
+    { key: 'last', header: 'Last message', hideBelow: 'md', cell: (r) => <span className="text-sm">{fmtDateTime(r.lastMessageAt, PLATFORM_TZ)}<span className="block text-xs text-muted">{r.lastMessageSide === 'salon' ? 'From the salon' : `From ${BRAND.name}`}</span></span> },
     { key: 'raised', header: 'Raised', hideBelow: 'lg', cell: (r) => fmtDateTime(r.createdAt, PLATFORM_TZ) },
   ];
 

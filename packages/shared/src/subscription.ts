@@ -1,4 +1,4 @@
-// How a salon pays for SalonOS. Two plans for now: a free trial (the first two months) and the paid plan, each with an
+// How a business pays for AMS. Two plans for now: a free trial (the first two months) and the paid plan, each with an
 // end date. Where a salon stands is worked out from the plan and its end date, never stored, so it is always current.
 
 export const PLANS = ['trial', 'paid'] as const;

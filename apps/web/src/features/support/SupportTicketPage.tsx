@@ -1,4 +1,4 @@
-import { isOpenTicket, TICKET_CATEGORY_LABELS, TICKET_STATUS_HELP, type SupportTicketDetail } from '@salon/shared';
+import { BRAND, isOpenTicket, TICKET_CATEGORY_LABELS, TICKET_STATUS_HELP, type SupportTicketDetail } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, Send, XCircle } from 'lucide-react';
 import { useState } from 'react';
@@ -13,14 +13,14 @@ import { friendlyError } from '@/lib/errors';
 import { fmtDateTime } from '@/lib/format';
 import { Conversation, PriorityBadge, TicketStatusBadge } from './common';
 
-/** One ticket: the conversation with the SalonOS team, a reply box, and closing it. */
+/** One ticket: the conversation with the AMS team, a reply box, and closing it. */
 export function Component() {
   const { id = '' } = useParams();
   const client = useQueryClient();
   const { timezone } = useBranch();
   const [reply, setReply] = useState('');
   const q = useQuery({ queryKey: ['support', 'ticket', id], queryFn: () => api.get<SupportTicketDetail>(`/support/tickets/${id}`) });
-  // Opening it marks the SalonOS team's reply as read: refresh the badge.
+  // Opening it marks the AMS team's reply as read: refresh the badge.
   const done = async (t: SupportTicketDetail) => { client.setQueryData(['support', 'ticket', id], t); await client.invalidateQueries({ queryKey: ['support', 'tickets'] }); await client.invalidateQueries({ queryKey: ['support', 'summary'] }); };
   const send = useMutation({
     mutationFn: () => api.post<SupportTicketDetail>(`/support/tickets/${id}/messages`, { body: reply.trim() }),
@@ -45,12 +45,12 @@ export function Component() {
         description={`#${t.number} · ${TICKET_CATEGORY_LABELS[t.category]} · raised by ${t.createdByName} on ${fmtDateTime(t.createdAt, timezone)}${t.branchName ? ` · ${t.branchName}` : ''}`}
         actions={<span className="flex flex-wrap gap-1.5"><TicketStatusBadge status={t.status} /><PriorityBadge priority={t.priority} /></span>}
       />
-      {t.status === 'pending' && <InlineNotice tone="warning" title="Waiting for your reply">The SalonOS team needs something from you to carry on. Reply below.</InlineNotice>}
+      {t.status === 'pending' && <InlineNotice tone="warning" title="Waiting for your reply">The {BRAND.team} needs something from you to carry on. Reply below.</InlineNotice>}
       {!open && <InlineNotice tone={t.status === 'resolved' ? 'success' : 'info'} title={t.status === 'resolved' ? 'Resolved' : 'Not needed'}>{TICKET_STATUS_HELP[t.status]} Write a reply if you need to raise it again.</InlineNotice>}
       <Card><Conversation messages={t.messages} mySide="salon" tz={timezone} /></Card>
       <Card>
         <Field label={open ? 'Reply' : 'Raise it again'}>
-          <Textarea rows={4} value={reply} maxLength={5000} onChange={(e) => setReply(e.target.value)} placeholder={open ? 'Write to the SalonOS team…' : 'Tell us what is still not right…'} />
+          <Textarea rows={4} value={reply} maxLength={5000} onChange={(e) => setReply(e.target.value)} placeholder={open ? `Write to the ${BRAND.team}…` : 'Tell us what is still not right…'} />
         </Field>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Button icon={<Send className="size-4" />} loading={send.isPending} disabled={!reply.trim()} onClick={() => send.mutate()}>{open ? 'Send reply' : 'Send and raise again'}</Button>

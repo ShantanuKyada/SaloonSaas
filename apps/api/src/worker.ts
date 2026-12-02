@@ -5,7 +5,7 @@ import { startWorker } from './jobs/runner.js';
 // Background worker as its own process: delivers queued notifications and runs scheduled jobs (see jobs/runner.ts).
 // Single-service hosts can run the same work inside the API process instead (RUN_WORKER=true).
 
-process.env.SERVICE_NAME ??= 'salonos-worker';
+process.env.SERVICE_NAME ??= 'ams-worker';
 pool.on('error', (error) => logger.error({ err: error }, 'idle database client error'));
 
 const worker = startWorker();

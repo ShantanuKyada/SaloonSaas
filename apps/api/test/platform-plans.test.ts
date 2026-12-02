@@ -5,7 +5,7 @@ import { hashPassword } from '../src/core/passwords.js';
 import { withSystem } from '../src/db/tenant.js';
 import { authed, createTenant, createUserWithRole, login, PASSWORD, type Tenant } from './helpers.js';
 
-// The platform's side of selling SalonOS: a two-month free trial, the paid plan, a dashboard of who needs attention,
+// The platform's side of selling AMS: a two-month free trial, the paid plan, a dashboard of who needs attention,
 // and screens shown or hidden per role of each salon.
 
 const TZ = 'Asia/Kolkata';

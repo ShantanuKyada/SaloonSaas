@@ -9,7 +9,7 @@ import { Menu } from '@/components/ui/overlay';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
 import { useAuth, useCan, useFeature, useScreen, useUser } from '@/lib/auth';
-import { needsAttention, screenForPath, SCREENS } from '@salon/shared';
+import { BRAND, needsAttention, screenForPath, SCREENS } from '@salon/shared';
 import { fmtDay } from '@/lib/format';
 import { visibleNav } from './nav';
 import { BranchProvider, useBranch } from '@/lib/branch';
@@ -18,6 +18,7 @@ import { cn, initials } from '@/lib/utils';
 import { GlobalSearch } from './GlobalSearch';
 import { NotificationBell } from './NotificationBell';
 import { Sidebar, SidebarContent } from './Sidebar';
+import { readStored, writeStored } from '@/lib/storage';
 
 function Breadcrumbs() {
   const matches = useMatches() as Array<{ pathname: string; handle?: { crumb?: string } }>;
@@ -257,7 +258,7 @@ function MobileBottomNav({ onMore }: { onMore: () => void }) {
 function OnboardingBanner() {
   const can = useCan();
   const onGuide = useLocation().pathname === '/settings/setup';
-  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('salonos:onboarding-dismissed') === '1');
+  const [dismissed, setDismissed] = useState(() => readStored('session', 'onboarding-dismissed') === '1');
   const { data } = useQuery({
     queryKey: ['onboarding'],
     queryFn: () => api.get<{ completed: number; total: number; completedAt: string | null }>('/organization/onboarding'),
@@ -274,7 +275,7 @@ function OnboardingBanner() {
         action={
           <div className="flex gap-2">
             <ButtonLink to="/settings/setup" size="sm">Continue setup</ButtonLink>
-            <button type="button" aria-label="Hide for now" className="grid size-8 place-items-center rounded-lg hover:bg-black/5" onClick={() => { sessionStorage.setItem('salonos:onboarding-dismissed', '1'); setDismissed(true); }}>
+            <button type="button" aria-label="Hide for now" className="grid size-8 place-items-center rounded-lg hover:bg-black/5" onClick={() => { writeStored('session', 'onboarding-dismissed', '1'); setDismissed(true); }}>
               <X className="size-4" />
             </button>
           </div>
@@ -389,7 +390,8 @@ function PlatformShell() {
       <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:px-6">
         <div className="flex items-center gap-6">
           <Link to={user.isPlatformAdmin ? '/platform' : '/security'} className="flex items-center gap-2 font-semibold">
-            <Home className="size-5 text-primary" aria-hidden /> {user.isPlatformAdmin ? 'SalonOS platform' : 'SalonOS'}
+            <Home className="size-5 text-primary" aria-hidden /> {user.isPlatformAdmin ? `${BRAND.name} platform` : BRAND.name}
+            <span className="hidden text-xs font-normal text-muted md:inline">by {BRAND.company}</span>
           </Link>
           {user.isPlatformAdmin && (
             <nav aria-label="Platform" className="hidden items-center gap-1 sm:flex">
@@ -445,7 +447,7 @@ function ScreenGate() {
 function PlanBanner() {
   const user = useUser();
   const sub = user.organization?.subscription;
-  const [dismissed, setDismissed] = useState(() => sessionStorage.getItem('salonos:plan-banner') === sub?.endsAt);
+  const [dismissed, setDismissed] = useState(() => readStored('session', 'plan-banner') === sub?.endsAt);
   if (!sub || user.support || user.role?.key !== 'owner' || !needsAttention(sub.state)) return null;
   const ended = sub.state === 'trial_ended' || sub.state === 'paid_ended';
   if (dismissed && !ended) return null;
@@ -453,17 +455,13 @@ function PlanBanner() {
   const on = sub.endsAt ? fmtDay(sub.endsAt, tz, true) : '';
   const left = sub.daysLeft === 0 ? 'today' : `in ${sub.daysLeft} ${sub.daysLeft === 1 ? 'day' : 'days'}`;
   const text = {
-    trial_ending: [`Your free trial ends ${left} (${on}).`, 'To keep using SalonOS, ask the SalonOS team to move you to the paid plan.'],
-    trial_ended: [`Your free trial ended on ${on}.`, 'Ask the SalonOS team to move you to the paid plan to keep using SalonOS.'],
-    paid_ending: [`Your SalonOS plan is due for renewal ${left} (${on}).`, 'Contact the SalonOS team to renew.'],
-    paid_ended: [`Your SalonOS plan ended on ${on}.`, 'Contact the SalonOS team to renew it.'],
+    trial_ending: [`Your free trial ends ${left} (${on}).`, `To keep using ${BRAND.name}, ask the ${BRAND.team} to move you to the paid plan.`],
+    trial_ended: [`Your free trial ended on ${on}.`, `Ask the ${BRAND.team} to move you to the paid plan to keep using ${BRAND.name}.`],
+    paid_ending: [`Your ${BRAND.name} plan is due for renewal ${left} (${on}).`, `Contact the ${BRAND.team} to renew.`],
+    paid_ended: [`Your ${BRAND.name} plan ended on ${on}.`, `Contact the ${BRAND.team} to renew it.`],
   }[sub.state as 'trial_ending' | 'trial_ended' | 'paid_ending' | 'paid_ended'];
   const dismiss = () => {
-    try {
-      sessionStorage.setItem('salonos:plan-banner', sub.endsAt ?? '');
-    } catch {
-      /* storage unavailable: it just shows again next time */
-    }
+    writeStored('session', 'plan-banner', sub.endsAt ?? ''); // if storage is unavailable it just shows again next time
     setDismissed(true);
   };
   return (
@@ -475,7 +473,7 @@ function PlanBanner() {
   );
 }
 
-/** Tickets waiting for the SalonOS team, next to "Support" in the platform header. */
+/** Tickets waiting for the AMS team, next to "Support" in the platform header. */
 function PlatformSupportBadge() {
   const q = useQuery({ queryKey: ['platform', 'support', 'summary'], queryFn: () => api.get<{ needsReply: number; open: number; urgent: number }>('/platform/support/summary'), refetchInterval: 60_000 });
   const n = q.data?.needsReply ?? 0;

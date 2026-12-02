@@ -4,7 +4,7 @@ import { hashPassword } from '../src/core/passwords.js';
 import { withSystem } from '../src/db/tenant.js';
 import { authed, createBranch, createTenant, createUserWithRole, login, PASSWORD, type Tenant } from './helpers.js';
 
-// Support tickets: the salon raises, the SalonOS team answers, both see what is new.
+// Support tickets: the salon raises, the AMS team answers, both see what is new.
 
 let t: Tenant;
 let other: Tenant;
@@ -28,7 +28,7 @@ beforeAll(async () => {
 });
 
 describe('a ticket from raising to resolved', () => {
-  it('the desk raises a ticket; it waits for the SalonOS team', async () => {
+  it('the desk raises a ticket; it waits for the AMS team', async () => {
     const res = await reception.post('/support/tickets').send({ subject: 'Bill prints twice', category: 'bug', priority: 'high', body: 'Every bill prints two copies since yesterday.', pageUrl: '/billing/bills' });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     ticketId = res.body.data.id;
@@ -40,7 +40,7 @@ describe('a ticket from raising to resolved', () => {
     expect(log.body.data[0].summary).toBe(`Support ticket #${res.body.data.number} raised: Bill prints twice`);
   });
 
-  it('the SalonOS team sees it under "needs a reply", answers and sets it pending', async () => {
+  it('the AMS team sees it under "needs a reply", answers and sets it pending', async () => {
     expect((await admin.get('/platform/support/summary')).body.data.needsReply).toBeGreaterThanOrEqual(1);
     const inbox = await admin.get(`/platform/support/tickets?status=needs_reply&organizationId=${t.orgId}`);
     expect(inbox.body.data.map((x: { id: string }) => x.id)).toContain(ticketId);
@@ -51,7 +51,7 @@ describe('a ticket from raising to resolved', () => {
     const reply = await admin.post(`/platform/support/tickets/${ticketId}/reply`).send({ body: 'Which printer do you use?', status: 'pending' });
     expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(reply.body.data.status).toBe('pending');
-    expect(reply.body.data.messages.at(-1)).toMatchObject({ side: 'platform', authorName: 'Priya (SalonOS support)' });
+    expect(reply.body.data.messages.at(-1)).toMatchObject({ side: 'platform', authorName: 'Priya (AMS support)' });
     // Answered: no longer waiting for the team.
     const after = await admin.get(`/platform/support/tickets?status=needs_reply&organizationId=${t.orgId}`);
     expect(after.body.data.map((x: { id: string }) => x.id)).not.toContain(ticketId);
@@ -65,7 +65,7 @@ describe('a ticket from raising to resolved', () => {
     expect((await reception.get('/support/summary')).body.data.unread).toBe(0);
   });
 
-  it('a salon reply on a pending ticket raises it again for the SalonOS team', async () => {
+  it('a salon reply on a pending ticket raises it again for the AMS team', async () => {
     const res = await reception.post(`/support/tickets/${ticketId}/messages`).send({ body: 'An Epson TM-T82.' });
     expect(res.body.data.status).toBe('raised');
     const inbox = await admin.get(`/platform/support/tickets?status=needs_reply&organizationId=${t.orgId}`);
@@ -82,7 +82,7 @@ describe('a ticket from raising to resolved', () => {
     expect(reopened.body.data).toMatchObject({ status: 'raised', closedAt: null });
   });
 
-  it('the SalonOS team closes it as not needed, and the change is logged for the salon', async () => {
+  it('the AMS team closes it as not needed, and the change is logged for the salon', async () => {
     const res = await admin.post(`/platform/support/tickets/${ticketId}/reply`).send({ body: 'This is the printer driver; please update it.', status: 'not_needed' });
     expect(res.body.data.status).toBe('not_needed');
     const log = await owner.get('/audit?action=support.ticket_updated');

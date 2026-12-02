@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { loginSchema, type LoginInput, type MfaChallenge, type SessionUser } from '@salon/shared';
-import { ArrowLeft, Eye, EyeOff, Scissors } from 'lucide-react';
+import { BRAND, loginSchema, type LoginInput, type MfaChallenge, type SessionUser } from '@salon/shared';
+import { ArrowLeft, CalendarCheck, Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useLocation, useNavigate } from 'react-router';
@@ -78,21 +78,21 @@ export function Component() {
     <div className="grid min-h-dvh lg:grid-cols-[1fr_minmax(420px,520px)]">
       <div className="relative hidden overflow-hidden bg-gradient-to-br from-violet-700 via-fuchsia-700 to-rose-600 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <div className="flex items-center gap-3 text-lg font-semibold">
-          <span className="grid size-10 place-items-center rounded-xl bg-white/15"><Scissors className="size-5" /></span>
-          SalonOS
+          <span className="grid size-10 place-items-center rounded-xl bg-white/15"><CalendarCheck className="size-5" /></span>
+          <span>{BRAND.name} <span className="font-normal text-white/80">by {BRAND.company}</span></span>
         </div>
         <div className="max-w-md space-y-4">
-          <h1 className="text-4xl font-semibold leading-tight">Run the whole salon from one calm screen.</h1>
+          <h1 className="text-4xl font-semibold leading-tight">Run your whole appointment business from one calm screen.</h1>
           <p className="text-lg text-white/85">Bookings, walk-ins, bills, pending payments and your team’s day — simple enough to learn in minutes.</p>
         </div>
-        <p className="text-sm text-white/70">Appointments · Customers · Billing · Reports</p>
+        <p className="text-sm text-white/70">Appointments · Clients · Billing · Reports</p>
         <div aria-hidden className="absolute -right-24 -top-24 size-96 rounded-full bg-white/10 blur-3xl" />
       </div>
       <main className="flex items-center justify-center bg-bg px-5 py-10">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-fg"><Scissors className="size-5" /></span>
-            <span className="text-lg font-semibold">SalonOS</span>
+            <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-fg"><CalendarCheck className="size-5" /></span>
+            <span className="text-lg font-semibold">{BRAND.name}</span>
           </div>
           {challenge ? (
             <>
@@ -100,7 +100,7 @@ export function Component() {
               <p className="mt-1 text-sm text-muted">
                 {recovery
                   ? 'Enter one of the recovery codes you saved when you set up two-step sign-in. Each code works once.'
-                  : 'Open your authenticator app and enter the 6-digit code shown for SalonOS.'}
+                  : 'Open your authenticator app and enter the 6-digit code it shows for this account.'}
               </p>
               <form onSubmit={verify} className="mt-6 space-y-4" noValidate>
                 <FormError message={codeError} />
@@ -127,7 +127,7 @@ export function Component() {
                   <ArrowLeft className="size-3.5" aria-hidden /> Back to sign in
                 </button>
               </div>
-              <p className="mt-6 text-center text-xs text-muted">Lost your phone and your recovery codes? Ask your salon owner to reset two-step sign-in for you.</p>
+              <p className="mt-6 text-center text-xs text-muted">Lost your phone and your recovery codes? Ask your business owner to reset two-step sign-in for you.</p>
             </>
           ) : (
             <>
@@ -141,7 +141,7 @@ export function Component() {
               <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
                 <FormError message={error} />
                 <Field label="Email or mobile number" error={form.formState.errors.identifier?.message}>
-                  <Input autoComplete="username" autoFocus inputMode="email" placeholder="you@salon.com or 98765 43210" {...form.register('identifier')} />
+                  <Input autoComplete="username" autoFocus inputMode="email" placeholder="you@example.com or 98765 43210" {...form.register('identifier')} />
                 </Field>
                 <Field label="Password" error={form.formState.errors.password?.message}>
                   <Input
@@ -159,9 +159,10 @@ export function Component() {
                   Sign in
                 </Button>
               </form>
-              <p className="mt-6 text-center text-xs text-muted">Forgot your password? Ask your salon owner or manager to reset it for you.</p>
+              <p className="mt-6 text-center text-xs text-muted">Forgot your password? Ask your owner or manager to reset it for you.</p>
             </>
           )}
+          <p className="mt-10 text-center text-xs text-muted">{BRAND.full}</p>
         </div>
       </main>
     </div>

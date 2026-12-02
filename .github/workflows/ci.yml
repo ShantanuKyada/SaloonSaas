@@ -119,7 +119,7 @@ jobs:
           context: .
           file: deploy/Dockerfile.api
           push: false
-          tags: salonos-api:ci
+          tags: ams-api:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: docker/build-push-action@v7
@@ -127,6 +127,6 @@ jobs:
           context: .
           file: deploy/Dockerfile.web
           push: false
-          tags: salonos-web:ci
+          tags: ams-web:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max

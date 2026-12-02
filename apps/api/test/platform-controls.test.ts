@@ -101,7 +101,7 @@ describe('support mode', () => {
 
     // The salon sees who did it.
     const log = (await owner.get('/audit?pageSize=50')).body.data as Array<{ action: string; summary: string | null; userName: string | null }>;
-    expect(log.find((l) => l.action === 'platform.support_opened')).toMatchObject({ userName: 'SalonOS platform team', summary: 'Platform Pat (platform administrator) opened the salon in support mode' });
+    expect(log.find((l) => l.action === 'platform.support_opened')).toMatchObject({ userName: 'AMS platform team', summary: 'Platform Pat (platform administrator) opened the salon in support mode' });
     expect(log.find((l) => l.action.startsWith('appointment.created'))?.summary).toMatch(/\(platform support\)$/);
   });
 

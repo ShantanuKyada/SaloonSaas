@@ -1,3 +1,4 @@
+import { BRAND } from '@salon/shared';
 import { randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -129,7 +130,7 @@ app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { (req as unkno
       next();
     },
     swaggerUi.serve,
-    swaggerUi.setup(openApi, { customSiteTitle: 'SalonOS API' }),
+    swaggerUi.setup(openApi, { customSiteTitle: `${BRAND.name} API` }),
   );
 
   const apiLimiter = rateLimit({

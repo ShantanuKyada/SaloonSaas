@@ -1,7 +1,7 @@
-// SalonOS in a GitHub Codespace, against the staging database on Supabase. Nothing to install: open the repository on
+// AMS in a GitHub Codespace, against the staging database on Supabase. Nothing to install: open the repository on
 // GitHub > Code > Codespaces > Create codespace. See README.md, "Try it in your browser".
 {
-  "name": "SalonOS (staging database on Supabase)",
+  "name": "AMS (staging database on Supabase)",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24-bookworm",
 
   // Asked for when the codespace is created, then kept as your Codespaces secret for this repository.
@@ -27,7 +27,7 @@
 
   "forwardPorts": [5173],
   "portsAttributes": {
-    "5173": { "label": "SalonOS", "onAutoForward": "openBrowser" },
-    "4000": { "label": "SalonOS API", "onAutoForward": "silent" }
+    "5173": { "label": "AMS", "onAutoForward": "openBrowser" },
+    "4000": { "label": "AMS API", "onAutoForward": "silent" }
   }
 }

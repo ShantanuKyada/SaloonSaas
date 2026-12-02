@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { SignJWT } from 'jose';
+import { ACCESS_TOKEN_KEY } from '../src/core/auth-context.js';
 import { withSystem } from '../src/db/tenant.js';
 import { api, at, authed, bookingDate, createCustomer, createService, createStaff, createTenant, login, PASSWORD, type Tenant } from './helpers.js';
 
@@ -148,14 +150,27 @@ describe('platform and platform safety', () => {
     expect(first.headers['set-cookie']![0]).toMatch(/SameSite=Strict/i);
     const noHeader = await api().post('/api/v1/auth/refresh').set('Cookie', cookie);
     expect(noHeader.status).toBe(403); // CSRF guard: custom header required
-    const rotated = await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'salonos');
+    const rotated = await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'ams');
     expect(rotated.status).toBe(200);
     const newCookie = rotated.headers['set-cookie']![0]!.split(';')[0]!;
     // Replaying the old (already rotated) token is treated as theft: the whole session family is revoked.
-    const replay = await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'salonos');
+    const replay = await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'ams');
     expect(replay.status).toBe(401);
-    const afterReplay = await api().post('/api/v1/auth/refresh').set('Cookie', newCookie).set('X-Requested-With', 'salonos');
+    const afterReplay = await api().post('/api/v1/auth/refresh').set('Cookie', newCookie).set('X-Requested-With', 'ams');
     expect(afterReplay.status).toBe(401);
+  });
+
+  it('keeps pages and sign-ins from before the rename to AMS working for one release', async () => {
+    const tenant = await createTenant('brand');
+    const first = await api().post('/api/v1/auth/login').send({ identifier: tenant.owner.email, password: PASSWORD });
+    const cookie = first.headers['set-cookie']![0]!.split(';')[0]!;
+    // A page loaded before the update still sends the old header value; any other value is refused.
+    expect((await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'other')).status).toBe(403);
+    expect((await api().post('/api/v1/auth/refresh').set('Cookie', cookie).set('X-Requested-With', 'salonos')).status).toBe(200);
+    // An access token signed before the update (issuer "salonos") is still accepted; a foreign issuer is not.
+    const sign = (issuer: string) => new SignJWT({ org: tenant.orgId }).setProtectedHeader({ alg: 'HS256', typ: 'access+jwt' }).setSubject(tenant.owner.id).setIssuer(issuer).setIssuedAt().setExpirationTime('5m').sign(ACCESS_TOKEN_KEY);
+    expect((await authed(await sign('salonos')).get('/auth/me')).status).toBe(200);
+    expect((await authed(await sign('someone-else')).get('/auth/me')).status).toBe(401);
   });
 
   it('keeps platform administration away from salon users and creates fully isolated salons', async () => {

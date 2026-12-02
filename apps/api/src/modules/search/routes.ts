@@ -1,4 +1,4 @@
-import { auditQuery } from '@salon/shared';
+import { auditQuery, BRAND } from '@salon/shared';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { branchFilter, hasAnyPermission, hasPermission, nonEmpty, requireOrgId } from '../../core/auth-context.js';
@@ -106,7 +106,7 @@ audit.get('/', { summary: 'Who did what and when (bills, payments, bookings, set
     const { n } = await base.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow();
     const rows = await base
       // Platform administrators are not the salon's users (their record is not visible here): name the team instead.
-      .select(['l.id', 'l.createdAt', 'l.action', 'l.entityType', 'l.entityId', 'l.summary', 'l.oldValues', 'l.newValues', 'l.ip', 'l.userAgent', sql<string | null>`case when l.user_id is null then null else coalesce(u.full_name, 'SalonOS platform team') end`.as('userName')])
+      .select(['l.id', 'l.createdAt', 'l.action', 'l.entityType', 'l.entityId', 'l.summary', 'l.oldValues', 'l.newValues', 'l.ip', 'l.userAgent', sql<string | null>`case when l.user_id is null then null else coalesce(u.full_name, ${`${BRAND.name} platform team`}) end`.as('userName')])
       .orderBy('l.id', 'desc')
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize)

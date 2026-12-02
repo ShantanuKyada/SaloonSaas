@@ -1,5 +1,7 @@
 # User guide
 
+AMS by VSCodesLabs (formerly SalonOS). The examples use a salon; the same screens work for any appointment business.
+
 How to do the everyday jobs. Each section is written for one role; owners can do everything below. Screens only show what
 your role allows, so you may not see every item mentioned here.
 
@@ -217,7 +219,7 @@ The same private link (sent with every confirmation, desk bookings too) also sho
 
 Moving a booking and booking again need online booking to be on (*Settings → Booking*). Links stop working after 180 days.
 
-## SalonOS platform team: plans, features, screens and support mode
+## AMS platform team: plans, features, screens and support mode
 
 Sign in as the platform administrator. Two pages: **Dashboard** and **Salons**.
 
@@ -236,30 +238,30 @@ The salon's owner sees a notice on their dashboard from 14 days before the trial
 Nothing is switched off automatically when a plan ends: you decide whether to extend, renew or suspend the salon
 (*Overview* tab, *Salon is active*).
 
-**Features.** Switch whole parts of SalonOS on or off for a salon (online booking, customer self-service, repeating
+**Features.** Switch whole parts of AMS on or off for a salon (online booking, customer self-service, repeating
 appointments, walk-ins, packages, memberships, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears
-for everyone in that salon, owner included; opening one of its pages says *This part of SalonOS is switched off for your
-salon*.
+for everyone in that salon, owner included; opening one of its pages says *This part of AMS is switched off for your
+business*.
 
 **Screens by role.** A grid of every screen against every role of that salon. Untick a screen to hide it from that role:
 it leaves their menu, its page shows *This screen is not available for your role*, and its shortcuts and quick buttons
 go too. A dash means the role's permissions never allow that screen; *Feature off* means the whole feature is switched off.
 
 **Support mode.** To help a salon, open it in **support mode** (button on the salon's page): the salon's own screens, as
-its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *SalonOS
+its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *AMS
 platform team*, marked *(platform support)*. The **History** tab lists everything the platform team did in that salon.
 
-## Help & support (asking the SalonOS team)
+## Help & support (asking the AMS team)
 
 Something not working, a question, or an idea? **Salon → Help & support → Raise a ticket**, or from anywhere: the account
 button (top right) → **Report a problem**, which also tells us which screen you were on. Choose what it is about, give it a
 short title and the details, and say how urgent it is.
 
-The SalonOS team replies in the same ticket. A number next to *Help & support* means a new reply. Tickets move through:
+The AMS team replies in the same ticket. A number next to *Help & support* means a new reply. Tickets move through:
 
 | Status | Means |
 | --- | --- |
-| Raised | Waiting for the SalonOS team |
+| Raised | Waiting for the AMS team |
 | In progress | The team is working on it |
 | Pending | Waiting for **your** reply |
 | Resolved | Sorted |
@@ -268,7 +270,7 @@ The SalonOS team replies in the same ticket. A number next to *Help & support* m
 Replying to a pending, resolved or not-needed ticket raises it again. Close your own ticket with **It's sorted** or **Not
 needed any more**. Receptionists see the tickets they raised; owners and branch managers see all of their salon's.
 
-**For the SalonOS team:** **Support** (platform header, with a count of tickets waiting) lists tickets from every salon,
+**For the AMS team:** **Support** (platform header, with a count of tickets waiting) lists tickets from every salon,
 *Needs a reply* first (urgent on top, then the longest waiting). Open one to read the thread, reply, and set what happens
 next (usually *Pending* after a question to the salon). Each salon's page also has a *Support* tab.
 

@@ -1,4 +1,4 @@
-import { SUBSCRIPTION_STATE_LABELS, SUBSCRIPTION_STATES, type SubscriptionState } from '@salon/shared';
+import { BRAND, SUBSCRIPTION_STATE_LABELS, SUBSCRIPTION_STATES, type SubscriptionState } from '@salon/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -31,7 +31,7 @@ export function Component() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-6">
-      <PageHeader title="Platform" description="Every salon on SalonOS: plans, renewals and who needs attention." actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
+      <PageHeader title="Platform" description={`Every salon on ${BRAND.name}: plans, renewals and who needs attention.`} actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
 
       <section aria-label="Salons" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Salons" value={o?.salons.total ?? '…'} loading={q.isLoading} hint={o ? `${o.salons.joinedThisMonth} joined this month` : undefined} to="/platform/salons" />

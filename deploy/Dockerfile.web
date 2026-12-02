@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Web image: the built single-page app served by nginx, which also proxies /api to the API.
-#   docker build -f deploy/Dockerfile.web -t salonos-web .
+#   docker build -f deploy/Dockerfile.web -t ams-web .
 
 ARG NODE_VERSION=24
 

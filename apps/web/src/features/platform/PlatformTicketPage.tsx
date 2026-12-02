@@ -13,7 +13,7 @@ import { fmtDateTime } from '@/lib/format';
 import { Conversation, PriorityBadge, TicketStatusBadge } from '@/features/support/common';
 import { PLATFORM_TZ } from './common';
 
-/** One ticket for the SalonOS team: the thread, a reply, and where the ticket goes next. */
+/** One ticket for the AMS team: the thread, a reply, and where the ticket goes next. */
 export function Component() {
   const { id = '' } = useParams();
   const client = useQueryClient();

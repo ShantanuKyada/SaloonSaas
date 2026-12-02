@@ -94,7 +94,7 @@ test.describe('Platform administration', () => {
       await expect(ownerPage).toHaveURL(/\/dashboard$/);
       await expect(ownerPage.getByRole('link', { name: 'Reports' })).toHaveCount(0);
       await ownerPage.goto('/reports');
-      await expect(ownerPage.getByRole('heading', { name: 'This part of SalonOS is switched off for your salon' })).toBeVisible();
+      await expect(ownerPage.getByRole('heading', { name: 'This part of AMS is switched off for your business' })).toBeVisible();
 
       // Support mode: the salon's own screens, with a banner and a way back.
       await page.getByRole('button', { name: 'Open salon (support mode)' }).click();

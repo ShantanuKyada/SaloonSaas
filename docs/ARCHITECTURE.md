@@ -1,6 +1,6 @@
 # Architecture
 
-SalonOS is a multi-tenant SaaS platform for running salon businesses: scheduling, walk-ins, CRM, billing with a
+AMS by VSCodesLabs (formerly SalonOS) is a multi-tenant SaaS platform for running appointment businesses, salons first: scheduling, walk-ins, CRM, billing with a
 credit cycle, collections, offers/packages, notifications, attendance and analytics. This document describes how the
 system is put together and why. Assumptions and trade-offs that are not obvious from the code are recorded in
 [DECISIONS.md](DECISIONS.md); the data model is in [ERD.md](ERD.md).

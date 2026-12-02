@@ -12,7 +12,7 @@ export const USERS = {
   platform: 'admin@salonos.test',
 } as const;
 
-const CSRF = { 'X-Requested-With': 'salonos' };
+const CSRF = { 'X-Requested-With': 'ams' };
 
 /** Signs in through the API so the browser context holds the refresh cookie; the app then opens already signed in. */
 export async function signInAs(page: Page, email: string, path = '/'): Promise<void> {

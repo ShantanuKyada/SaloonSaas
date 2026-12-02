@@ -5,6 +5,10 @@ import { withSystem } from '../db/tenant.js';
 import { AppError } from './errors.js';
 import { metrics } from './metrics.js';
 
+/** Tokens signed before the rename to AMS carried the issuer "salonos"; they stay valid until they expire (one release). */
+const LEGACY_ISSUERS = ['salonos'];
+export const ACCEPTED_ISSUERS = [...new Set([env.JWT_ISSUER, ...LEGACY_ISSUERS])];
+
 export interface AuthContext {
   userId: string;
   fullName: string;
@@ -228,7 +232,7 @@ export async function authenticateBearer(
   let supportOrg: string | null = null;
   try {
     const { payload } = await jwtVerify(authorization.slice(7), ACCESS_TOKEN_KEY, {
-      issuer: env.JWT_ISSUER,
+      issuer: ACCEPTED_ISSUERS,
       algorithms: ['HS256'],
       typ: 'access+jwt',
     });

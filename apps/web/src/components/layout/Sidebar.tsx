@@ -1,3 +1,4 @@
+import { BRAND } from '@salon/shared';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
@@ -80,7 +81,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </svg>
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-fg">{user.organization?.name ?? 'SalonOS'}</p>
+          <p className="truncate text-sm font-semibold text-fg">{user.organization?.name ?? BRAND.name}</p>
           <p className="truncate text-xs text-muted">{user.role?.name ?? 'Platform'}</p>
         </div>
       </div>
@@ -89,6 +90,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <Group key={g.label ?? `top-${i}`} group={g} open={!!g.label && openLabel === g.label} onToggle={() => setOpenLabel((o) => (o === g.label ? null : (g.label ?? null)))} onNavigate={onNavigate} />
         ))}
       </nav>
+      <p className="border-t border-line px-4 py-2.5 text-xs text-muted">{BRAND.full}</p>
     </div>
   );
 }

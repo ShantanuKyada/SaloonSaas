@@ -1,7 +1,8 @@
-# SalonOS
+# AMS by VSCodesLabs
 
-Appointments, walk-ins, customers, billing with a credit cycle, collections, offers and packages, messaging, attendance
-and analytics for salons and salon groups, in one multi-tenant product. One owner can run many branches; each branch sees
+An Appointment Management System (formerly SalonOS). Appointments, walk-ins, clients, billing with a credit cycle,
+collections, offers, packages and memberships, messaging, attendance and analytics for appointment businesses, in one
+multi-tenant product. Salons and salon groups are the first industry; clinics, law firms and consultants are next. One owner can run many branches; each branch sees
 only its own data; every role gets a screen built for what they do all day.
 
 **For the people who use it:** plain language everywhere, the common jobs in two or three taps (book, walk-in, bill,
@@ -26,14 +27,14 @@ an append-only ledger whose balances can always be re-derived, an audit trail, o
 
 ## Try it in your browser (GitHub Codespaces)
 
-Runs SalonOS against the staging database on Supabase, with nothing to install:
+Runs AMS against the staging database on Supabase, with nothing to install:
 
 1. Once: add the staging app password as a Codespaces secret at
    [github.com/settings/codespaces](https://github.com/settings/codespaces): *New secret*, name `DB_APP_PASSWORD` (the
    `salon_app` password, as in the GitHub environment `staging`), repository access *ShantanuKyada/SaloonSaas*.
 2. On the repository page: **Code → Codespaces → Create codespace on main**.
-3. Wait for the set-up (a few minutes the first time). SalonOS starts by itself and opens in a new tab; sign in as
-   `owner@glow.test` / `Welcome@2026`. If the tab does not open: *Ports* tab, globe icon next to *SalonOS*.
+3. Wait for the set-up (a few minutes the first time). AMS starts by itself and opens in a new tab; sign in as
+   `owner@glow.test` / `Welcome@2026`. If the tab does not open: *Ports* tab, globe icon next to *AMS*.
 
 The codespace stops when idle; reopening it from **Code → Codespaces** restarts the app. Configuration:
 `.devcontainer/`.
