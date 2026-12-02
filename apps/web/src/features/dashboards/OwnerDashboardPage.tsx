@@ -12,7 +12,8 @@ import { useCan } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { dateRangePreset, deltaPercent, fmtDay, fmtTime, pct, PRESET_LABELS, todayIn } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { OperationalAlert, SalonNow, StatValue } from '@salon/shared';
+import { lc, type OperationalAlert, type SalonNow, type StatValue } from '@salon/shared';
+import { useWording } from '@/lib/wording';
 import { SalonNowTiles, StaffNowList } from './LiveStatus';
 
 interface Owner {
@@ -48,6 +49,7 @@ export function Component() {
  * who is waiting, each team member's status) updating live in the Today section.
  */
 export function BusinessDashboard({ variant }: { variant: 'owner' | 'branch' }) {
+  const w = useWording();
   const money = useMoney();
   const compact = useCompactMoney();
   const can = useCan();
@@ -69,7 +71,7 @@ export function BusinessDashboard({ variant }: { variant: 'owner' | 'branch' }) 
 
   return (
     <div className="space-y-8">
-      <PageHeader title={oneBranch ? `How is ${branch.name} doing?` : 'How is the salon doing?'} description={`${PRESET_LABELS[preset]} · ${period}${selection === 'all' && canChoose ? ' · All branches' : ''}`} actions={<Segmented label="Period" value={preset} onChange={setPreset} options={(Object.keys(PRESET_LABELS) as Preset[]).map((k) => ({ value: k, label: PRESET_LABELS[k] }))} />} />
+      <PageHeader title={oneBranch ? `How is ${branch.name} doing?` : `How is the ${lc(w.business)} doing?`} description={`${PRESET_LABELS[preset]} · ${period}${selection === 'all' && canChoose ? ' · All branches' : ''}`} actions={<Segmented label="Period" value={preset} onChange={setPreset} options={(Object.keys(PRESET_LABELS) as Preset[]).map((k) => ({ value: k, label: PRESET_LABELS[k] }))} />} />
       {q.isError && !d && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
 
       <div className={cn('space-y-8 transition-opacity', refreshing && 'opacity-60')} aria-busy={refreshing || !d}>

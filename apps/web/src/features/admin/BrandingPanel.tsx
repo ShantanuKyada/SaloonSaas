@@ -122,9 +122,11 @@ export function BrandingPanel() {
         <FormError message={error} />
         <Section title="Colours" description="Your colour is used for buttons, links and highlights. The app works out the light and dark shades." footer={saveButton}>
           <ColourField value={form.watch('themePrimary') ?? ''} error={errors.themePrimary?.message} onChange={(v) => form.setValue('themePrimary', v, { shouldDirty: true, shouldValidate: true })} />
-          <Field label="Light or dark, for anyone who has not picked one in the app" hint="Each person can still switch in their account menu.">
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-fg">Light or dark, for anyone who has not picked one in the app</p>
             <Segmented label="Light or dark" value={form.watch('themeMode')} onChange={(v) => form.setValue('themeMode', v, { shouldDirty: true })} options={MODES} />
-          </Field>
+            <p className="text-xs text-muted">Each person can still switch in their account menu.</p>
+          </div>
         </Section>
 
         <Section title="Words" description={`The words your screens use. Leave a box empty to use the ${preset.label} word shown in it.`} footer={saveButton}>
