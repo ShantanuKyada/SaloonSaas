@@ -45,6 +45,7 @@ export const SCREENS = {
   users: { label: 'Users & roles', group: 'Salon', paths: ['/users'] },
   activity: { label: 'Activity log', group: 'Salon', paths: ['/activity'] },
   settings: { label: 'Settings and setup guide', group: 'Salon', paths: ['/settings'] },
+  support: { label: 'Help & support', group: 'Salon', paths: ['/support'] },
 } as const satisfies Record<string, ScreenDef>;
 
 export type ScreenKey = keyof typeof SCREENS;
