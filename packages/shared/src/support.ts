@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import { BRAND } from './brand.js';
 import { optionalId, paginationQuery } from './schemas/common.js';
 
-// Support tickets: a salon asks the SalonOS team for help and both sides talk in a thread.
+// Support tickets: a business asks the AMS team for help and both sides talk in a thread.
 
 export const TICKET_STATUSES = ['raised', 'in_progress', 'pending', 'resolved', 'not_needed'] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = { raised: 'Raised', in_progress: 'In progress', pending: 'Pending', resolved: 'Resolved', not_needed: 'Not needed' };
 /** What each status means, in a sentence for each side. */
 export const TICKET_STATUS_HELP: Record<TicketStatus, string> = {
-  raised: 'Waiting for the SalonOS team.',
-  in_progress: 'The SalonOS team is working on it.',
+  raised: `Waiting for the ${BRAND.team}.`,
+  in_progress: `The ${BRAND.team} is working on it.`,
   pending: 'Waiting for a reply from the salon.',
   resolved: 'Sorted.',
   not_needed: 'Closed without a change (no longer needed, a duplicate, or not something we will change).',
@@ -50,7 +51,7 @@ export const ticketReplySchema = z.object({ body });
 /** The salon closes its own ticket. */
 export const salonTicketStatusSchema = z.object({ status: z.enum(['resolved', 'not_needed']) });
 
-/** The SalonOS team replies and/or moves the ticket on. */
+/** The AMS team replies and/or moves the ticket on. */
 export const platformTicketReplySchema = z
   .object({ body: body.optional(), status: z.enum(TICKET_STATUSES).optional(), priority: z.enum(TICKET_PRIORITIES).optional() })
   .refine((v) => v.body || v.status || v.priority, { message: 'Write a reply or change the status' });

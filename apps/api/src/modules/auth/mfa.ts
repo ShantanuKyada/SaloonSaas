@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import type { MfaChallenge, MfaConfirmInput, TwoFactorSetup, TwoFactorState } from '@salon/shared';
+import { BRAND, type MfaChallenge, type MfaConfirmInput, type TwoFactorSetup, type TwoFactorState } from '@salon/shared';
 import { jwtVerify, SignJWT } from 'jose';
 import { env } from '../../config/env.js';
 import { audit } from '../../core/audit.js';
-import { ACCESS_TOKEN_KEY, invalidatePrincipal, type AuthContext } from '../../core/auth-context.js';
+import { ACCEPTED_ISSUERS, ACCESS_TOKEN_KEY, invalidatePrincipal, type AuthContext } from '../../core/auth-context.js';
 import { decryptSecret, encryptSecret } from '../../core/crypto.js';
 import { AppError } from '../../core/errors.js';
 import { hashPassword, verifyPassword } from '../../core/passwords.js';
@@ -36,7 +36,7 @@ export async function issueMfaToken(userId: string): Promise<MfaChallenge> {
 
 export async function readMfaToken(token: string): Promise<string> {
   try {
-    const { payload } = await jwtVerify(token, ACCESS_TOKEN_KEY, { issuer: env.JWT_ISSUER, algorithms: ['HS256'], typ: 'mfa+jwt' });
+    const { payload } = await jwtVerify(token, ACCESS_TOKEN_KEY, { issuer: ACCEPTED_ISSUERS, algorithms: ['HS256'], typ: 'mfa+jwt' });
     if (typeof payload.sub !== 'string') throw new Error('no subject');
     return payload.sub;
   } catch {
@@ -158,7 +158,7 @@ export async function beginSetup(auth: AuthContext): Promise<TwoFactorSetup> {
     const org = auth.orgId ? await tx.selectFrom('organizations').select('name').where('id', '=', auth.orgId).executeTakeFirst() : undefined;
     const secret = generateTotpSecret();
     await tx.updateTable('users').set({ totpPendingSecretEnc: encryptSecret(secret) }).where('id', '=', auth.userId).execute();
-    return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email ?? user.phone ?? auth.fullName, issuer: org?.name ?? 'SalonOS Platform' }) };
+    return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email ?? user.phone ?? auth.fullName, issuer: org?.name ?? `${BRAND.name} Platform` }) };
   });
 }
 

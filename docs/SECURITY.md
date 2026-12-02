@@ -68,7 +68,8 @@ public issue for a suspected vulnerability.
   never present the same token twice; otherwise they would trip theft detection and sign the person out everywhere.
   Covered by `auth.spec.ts` (two tabs opened at the same moment).
 * **CSRF.** The cookie-authenticated endpoints (`/auth/refresh`, `/auth/logout`) require the header
-  `X-Requested-With: salonos`, which a cross-site form or image cannot send. All other endpoints use the bearer
+  `X-Requested-With: ams`, which a cross-site form or image cannot send (`salonos`, the value from before the rename
+  to AMS, is still accepted for one release). All other endpoints use the bearer
   token, which browsers never attach automatically.
 * **Disabling a user** revokes every refresh token immediately and invalidates the cached principal, so the next
   request from an already-issued access token is refused. Role or permission changes take effect on the next request.

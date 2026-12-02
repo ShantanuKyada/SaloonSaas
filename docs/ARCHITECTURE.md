@@ -1,6 +1,6 @@
 # Architecture
 
-SalonOS is a multi-tenant SaaS platform for running salon businesses: scheduling, walk-ins, CRM, billing with a
+AMS by VSCodesLabs (formerly SalonOS) is a multi-tenant SaaS platform for running appointment businesses, salons first: scheduling, walk-ins, CRM, billing with a
 credit cycle, collections, offers/packages, notifications, attendance and analytics. This document describes how the
 system is put together and why. Assumptions and trade-offs that are not obvious from the code are recorded in
 [DECISIONS.md](DECISIONS.md); the data model is in [ERD.md](ERD.md).
@@ -202,6 +202,10 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
 * **Design system:** Tailwind v4 tokens with light and dark themes, Radix primitives for focus management, and a small set
   of shared components (`components/ui`). Contrast, labels and keyboard operation are verified by automated axe checks in the
   end-to-end suite (17 screens × 2 themes plus the main dialogs).
+* **Industry wording:** the words for clients, providers, services, resources and locations come from an industry
+  preset (`INDUSTRY_PRESETS` in `packages/shared/src/wording.ts`), read through `useWording()`. The menu, breadcrumbs and
+  the main page titles use it. Every business uses the Salon preset for now, which reproduces the original wording
+  exactly; storing a business's industry and its own word changes is phase 4 of the AMS plan.
 
 ## 13. Scalability notes
 

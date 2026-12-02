@@ -1,4 +1,4 @@
-import type { NotificationChannel } from '@salon/shared';
+import { BRAND, type NotificationChannel } from '@salon/shared';
 import { createTransport, type Transporter } from 'nodemailer';
 import { env } from '../../config/env.js';
 import { fetchWithTimeout, assertPublicUrl } from '../../core/net.js';
@@ -129,8 +129,9 @@ export class SmtpEmailProvider implements NotificationProvider {
         from: this.from,
         to: message.to,
         subject: (message.subject ?? 'Message from your salon').replace(/[\r\n]+/g, ' '),
-        text: message.body,
-        html: `<div style="font-family:system-ui,sans-serif;white-space:pre-line">${escapeHtml(message.body)}</div>`,
+        text: `${message.body}\n\n--\n${BRAND.poweredBy}`,
+        html: `<div style="font-family:system-ui,sans-serif;white-space:pre-line">${escapeHtml(message.body)}</div>` +
+          `<p style="font-family:system-ui,sans-serif;font-size:12px;color:#6b7280;margin-top:24px">${escapeHtml(BRAND.poweredBy)}</p>`,
       });
       return { providerMessageId: info.messageId ?? null };
     } catch (error) {

@@ -1,3 +1,4 @@
+import { lc } from '@salon/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -10,9 +11,11 @@ import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
 import { useServices, useStaffList } from '@/lib/queries';
 import { staffDetailKey, useStaffDetails, type StaffDetail } from './hooks';
+import { useWording } from '@/lib/wording';
 
 /** One grid showing who can do what. Tick a box to qualify someone; boxes stay locked when the person lacks the skill. */
 export function Component() {
+  const w = useWording();
   const manage = useCan()('staff.manage');
   const client = useQueryClient();
   const { scopeBranchId, branches } = useBranch();
@@ -46,12 +49,12 @@ export function Component() {
 
   if (staffQ.isLoading || servicesQ.isLoading || loading) return <div role="status" aria-label="Loading assignments" className="space-y-2"><Skeleton className="h-12" /><Skeleton className="h-64" /></div>;
   if (staffQ.isError || servicesQ.isError || error) return <ErrorState error={staffQ.error ?? servicesQ.error ?? error} onRetry={() => { void staffQ.refetch(); void servicesQ.refetch(); }} />;
-  if (staff.length === 0 || services.length === 0) return <div><PageHeader title="Assign services" /><Card><EmptyState title={staff.length === 0 ? 'No bookable team members' : 'No services yet'} description={staff.length === 0 ? 'Add team members who take appointments first.' : 'Add services first, then choose who can do them.'} /></Card></div>;
+  if (staff.length === 0 || services.length === 0) return <div><PageHeader title={`Assign ${lc(w.services)}`} /><Card><EmptyState title={staff.length === 0 ? 'No bookable team members' : 'No services yet'} description={staff.length === 0 ? 'Add team members who take appointments first.' : 'Add services first, then choose who can do them.'} /></Card></div>;
 
   const uncovered = services.filter((s) => !staff.some((d) => qualified(d, s.id)));
   return (
     <div className="space-y-4">
-      <PageHeader title="Assign services" description="Choose who can do each service. Booking only offers people ticked here." />
+      <PageHeader title={`Assign ${lc(w.services)}`} description="Choose who can do each service. Booking only offers people ticked here." />
       {uncovered.length > 0 && <InlineNotice tone="warning" title={`${uncovered.length} ${uncovered.length === 1 ? 'service has' : 'services have'} nobody assigned`}>{uncovered.map((s) => s.name).join(', ')} cannot be booked until someone is ticked.</InlineNotice>}
       {branches.length > 1 && !scopeBranchId && <InlineNotice tone="info">Showing team members from every branch. Choose a branch at the top for a smaller grid.</InlineNotice>}
       <Card padded={false}>

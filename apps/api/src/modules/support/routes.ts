@@ -1,4 +1,5 @@
 import {
+  BRAND,
   createTicketSchema,
   isOpenTicket,
   OPEN_TICKET_STATUSES,
@@ -21,7 +22,7 @@ import { createRouter, paged } from '../../core/router.js';
 import type { DB } from '../../db/schema.generated.js';
 import type { Tx } from '../../db/tenant.js';
 
-// Support tickets. A salon raises a ticket (question, bug, billing, idea), the SalonOS team answers in the same thread
+// Support tickets. A salon raises a ticket (question, bug, billing, idea), the AMS team answers in the same thread
 // and moves it through raised → in progress → pending (waiting for the salon) → resolved or not needed. A salon reply on
 // a pending or closed ticket raises it again. Each side has an unread flag.
 
@@ -142,7 +143,7 @@ r.post('/tickets', { summary: 'Raise a support ticket', permissions: [...ANY], b
 r.get('/tickets/:id', { summary: 'A support ticket and its conversation', permissions: [...ANY] }, async ({ tx, auth, params }) =>
   tx(async (t) => {
     const row = await visibleTicket(t, auth, params.id!);
-    // Seen: the SalonOS team's reply is no longer new for the salon.
+    // Seen: the AMS team's reply is no longer new for the salon.
     if (row.salonUnread) await t.updateTable('supportTickets').set({ salonUnread: false }).where('id', '=', row.id).execute();
     return { ...toDto({ ...row, salonUnread: false }, 'salon'), pageUrl: row.pageUrl, messages: await messagesOf(t, row.id) } satisfies SupportTicketDetail;
   }),
@@ -175,10 +176,10 @@ r.post('/tickets/:id/status', { summary: 'Close a ticket: resolved, or not neede
   }),
 );
 
-// ───────────── The SalonOS team's side ─────────────
+// ───────────── The AMS team's side ─────────────
 const p = createRouter('/platform/support', 'Platform support');
 
-/** Waiting for the SalonOS team: newly raised, or the salon wrote again on a ticket the team already picked up. */
+/** Waiting for the AMS team: newly raised, or the salon wrote again on a ticket the team already picked up. */
 const NEEDS_REPLY = sql<boolean>`(t.status = 'raised' or (t.platform_unread and t.status in ('in_progress', 'pending')))`;
 
 async function platformTicket(t: Tx, id: string) {
@@ -188,7 +189,7 @@ async function platformTicket(t: Tx, id: string) {
   return { row, org: { id: org.id, name: org.name, code: String(org.code) } };
 }
 
-p.get('/summary', { summary: 'Tickets waiting for the SalonOS team', auth: 'platform' }, async ({ tx }) =>
+p.get('/summary', { summary: 'Tickets waiting for the AMS team', auth: 'platform' }, async ({ tx }) =>
   tx(async (t) => {
     const row = await t
       .selectFrom('supportTickets as t')
@@ -253,7 +254,7 @@ p.post('/tickets/:id/reply', { summary: 'Reply to the salon and/or move the tick
     const now = new Date();
     const changes: string[] = [];
     if (body.body) {
-      await t.insertInto('supportTicketMessages').values({ organizationId: row.organizationId, ticketId: row.id, side: 'platform', authorId: auth.userId, authorName: `${auth.fullName.split(' ')[0]} (SalonOS support)`, body: body.body }).execute();
+      await t.insertInto('supportTicketMessages').values({ organizationId: row.organizationId, ticketId: row.id, side: 'platform', authorId: auth.userId, authorName: `${auth.fullName.split(' ')[0]} (${BRAND.support})`, body: body.body }).execute();
     }
     if (body.status && body.status !== row.status) changes.push(`status ${TICKET_STATUS_LABELS[row.status as TicketStatus]} → ${TICKET_STATUS_LABELS[body.status]}`);
     await t

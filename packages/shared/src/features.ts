@@ -1,6 +1,6 @@
 import type { Permission } from './permissions.js';
 
-// Parts of SalonOS the platform can switch on or off for each salon. A switched-off feature disappears for everyone
+// Parts of AMS the platform can switch on or off for each salon. A switched-off feature disappears for everyone
 // in that salon: the permissions listed here are taken away from every role (so its screens and API close), and the
 // few places that use a feature without a permission of its own check it directly.
 

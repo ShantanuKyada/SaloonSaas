@@ -1,4 +1,4 @@
-import type { ApiErrorBody, ErrorCode, PageMeta } from '@salon/shared';
+import { CSRF_HEADER_VALUE, type ApiErrorBody, type ErrorCode, type PageMeta } from '@salon/shared';
 
 // Single place that talks to the API: attaches the access token, silently renews it from the refresh cookie when it
 // expires, and turns every failure into an ApiError with a message that is safe to show to a receptionist.
@@ -71,6 +71,7 @@ export const setRefreshHandler = (fn: (r: RefreshResult) => void) => {
 // rotates it, so two tabs renewing at once (tabs restored on start-up, several links opened together) would send the
 // same cookie twice; the server treats a refresh token used twice as stolen, refuses it and ends every session of that
 // sign-in. Holding a Web Lock while renewing makes the next tab wait, then send the cookie the last renewal just set.
+// The name predates the rename to AMS and stays: a tab still on the old page must wait on the same lock.
 const RENEWAL_LOCK = 'salonos-session-renewal';
 // Bounds how long one stuck renewal can keep the other tabs waiting.
 const RENEWAL_TIMEOUT_MS = 15_000;
@@ -89,7 +90,7 @@ const TRANSIENT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
 async function renewOnce(): Promise<'ok' | 'refused' | 'unreachable'> {
   try {
     const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(RENEWAL_TIMEOUT_MS) : undefined;
-    const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'salonos' }, signal });
+    const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': CSRF_HEADER_VALUE }, signal });
     if (res.status >= 500 || res.status === 408 || res.status === 429) return 'unreachable';
     if (!res.ok) return 'refused';
     const json = (await res.json()) as { data: RefreshResult };
@@ -139,7 +140,7 @@ function toQuery(query: RequestOptions['query']): string {
 
 async function send(method: string, path: string, opts: RequestOptions): Promise<Response> {
   // Cookie-authenticated endpoints (refresh, logout) require this header, which cross-site pages cannot send.
-  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'salonos' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': CSRF_HEADER_VALUE };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;

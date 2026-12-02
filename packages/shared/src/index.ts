@@ -1,3 +1,4 @@
+export * from './brand.js';
 export * from './constants.js';
 export * from './permissions.js';
 export * from './features.js';
@@ -9,6 +10,7 @@ export * from './phone.js';
 export * from './appointment-status.js';
 export * from './errors.js';
 export * from './templates.js';
+export * from './wording.js';
 export * from './schemas/common.js';
 export * from './schemas/admin.js';
 export * from './schemas/catalog.js';

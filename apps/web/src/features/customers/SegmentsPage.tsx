@@ -15,6 +15,7 @@ import { useCan } from '@/lib/auth';
 import { relativeDays } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { useServices, useStaffList } from '@/lib/queries';
+import { useWording } from '@/lib/wording';
 
 interface Segment {
   id: string;
@@ -39,6 +40,7 @@ const PRESETS: Array<{ label: string; name: string; filter: SegmentFilterInput }
 ];
 
 export function Component() {
+  const w = useWording();
   const can = useCan();
   const money = useMoney();
   const navigate = useNavigate();
@@ -66,7 +68,7 @@ export function Component() {
 
   return (
     <div>
-      <PageHeader title="Customer groups" description="Find the customers you want to reach: for example, everyone who has not visited in 60 days." actions={can('campaigns.manage') && <Button icon={<Plus className="size-4" />} onClick={() => setBuilder({ name: '', filter: { marketingConsentOnly: true } })}>New group</Button>} />
+      <PageHeader title={`${w.client} groups`} description="Find the customers you want to reach: for example, everyone who has not visited in 60 days." actions={can('campaigns.manage') && <Button icon={<Plus className="size-4" />} onClick={() => setBuilder({ name: '', filter: { marketingConsentOnly: true } })}>New group</Button>} />
       {list.isError && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
       {list.isLoading && <Skeleton className="h-40" />}
       {list.data && list.data.length === 0 && (

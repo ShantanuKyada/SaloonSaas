@@ -1,14 +1,16 @@
-import type { FeatureKey, Permission } from '@salon/shared';
+import { lc, type FeatureKey, type Permission } from '@salon/shared';
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { Forbidden, HomeRedirect, NotFound, RequireAuth, RequirePermission, RequirePlatformAdmin } from './guards';
+import type { Crumb } from '@/lib/wording';
 import { RouteError } from './RouteError';
 
 // Every screen is its own chunk, loaded when first visited, so the front desk opens fast on a modest phone.
-// `lazy` modules export a `Component`. `handle.crumb` feeds the breadcrumb in the top bar.
+// `lazy` modules export a `Component`. `handle.crumb` feeds the breadcrumb in the top bar: a label, or the label in the
+// business's own words (see INDUSTRY_PRESETS).
 
-const page = (load: () => Promise<{ Component: React.ComponentType }>, crumb?: string): RouteObject => ({ lazy: load, handle: crumb ? { crumb } : undefined });
-const guarded = (any: Permission[], children: RouteObject[], crumb?: string, path?: string, feature?: FeatureKey): RouteObject => ({ path, handle: crumb ? { crumb } : undefined, element: <RequirePermission any={any} feature={feature} />, children });
+const page = (load: () => Promise<{ Component: React.ComponentType }>, crumb?: Crumb): RouteObject => ({ lazy: load, handle: crumb ? { crumb } : undefined });
+const guarded = (any: Permission[], children: RouteObject[], crumb?: Crumb, path?: string, feature?: FeatureKey): RouteObject => ({ path, handle: crumb ? { crumb } : undefined, element: <RequirePermission any={any} feature={feature} />, children });
 
 const routes: RouteObject[] = [
   { path: '/login', lazy: () => import('@/features/auth/LoginPage'), errorElement: <RouteError /> },
@@ -30,7 +32,7 @@ const routes: RouteObject[] = [
 
           // Dashboards and the front desk
           guarded(['dashboard.business'], [{ path: 'dashboard', ...page(() => import('@/features/dashboards/OwnerDashboardPage'), 'Dashboard') }]),
-          guarded(['dashboard.branch'], [{ path: 'today', ...page(() => import('@/features/dashboards/TodayPage'), 'Branch dashboard') }]),
+          guarded(['dashboard.branch'], [{ path: 'today', ...page(() => import('@/features/dashboards/TodayPage'), (w) => `${w.location} dashboard`) }]),
           guarded(['appointments.view_own'], [
             { path: 'my-day', ...page(() => import('@/features/dashboards/MyDayPage'), 'My day') },
             { path: 'my-appointments', ...page(() => import('@/features/me/MyAppointmentsPage'), 'My appointments') },
@@ -48,17 +50,17 @@ const routes: RouteObject[] = [
 
           // Customers
           guarded(['customers.view'], [
-            { path: 'customers', ...page(() => import('@/features/customers/CustomersPage'), 'Customers') },
-            { path: 'customers/segments', ...page(() => import('@/features/customers/SegmentsPage'), 'Customer groups') },
-            { path: 'customers/:id', ...page(() => import('@/features/customers/Customer360Page'), 'Customer') },
+            { path: 'customers', ...page(() => import('@/features/customers/CustomersPage'), (w) => w.clients) },
+            { path: 'customers/segments', ...page(() => import('@/features/customers/SegmentsPage'), (w) => `${w.client} groups`) },
+            { path: 'customers/:id', ...page(() => import('@/features/customers/Customer360Page'), (w) => w.client) },
           ]),
 
           // Services
-          guarded(['services.view'], [{ path: 'services', ...page(() => import('@/features/services/ServicesPage'), 'Services') }]),
+          guarded(['services.view'], [{ path: 'services', ...page(() => import('@/features/services/ServicesPage'), (w) => w.services) }]),
           guarded(['services.manage'], [
             { path: 'services/categories', ...page(() => import('@/features/services/CategoriesPage'), 'Categories') },
-            { path: 'services/expertise', ...page(() => import('@/features/services/ExpertisePage'), 'Expertise') },
-            { path: 'services/stations', ...page(() => import('@/features/services/StationsPage'), 'Chairs & stations') },
+            { path: 'services/expertise', ...page(() => import('@/features/services/ExpertisePage'), (w) => w.skills) },
+            { path: 'services/stations', ...page(() => import('@/features/services/StationsPage'), (w) => w.resources) },
           ]),
           guarded(['packages.manage'], [{ path: 'services/packages', ...page(() => import('@/features/services/PackagesPage'), 'Packages and combos') }]),
           guarded(['packages.manage'], [{ path: 'services/memberships', ...page(() => import('@/features/services/MembershipsPage'), 'Memberships') }], undefined, undefined, 'memberships'),
@@ -66,11 +68,11 @@ const routes: RouteObject[] = [
 
           // Team
           guarded(['staff.view'], [
-            { path: 'staff', ...page(() => import('@/features/staff/StaffListPage'), 'Team') },
+            { path: 'staff', ...page(() => import('@/features/staff/StaffListPage'), (w) => w.team) },
             { path: 'staff/schedule', ...page(() => import('@/features/staff/StaffSchedulePage'), 'Schedules and leave') },
-            { path: 'staff/:id', ...page(() => import('@/features/staff/StaffProfilePage'), 'Team member') },
+            { path: 'staff/:id', ...page(() => import('@/features/staff/StaffProfilePage'), (w) => w.provider) },
           ]),
-          guarded(['staff.manage'], [{ path: 'staff/mapping', ...page(() => import('@/features/staff/StaffMappingPage'), 'Assign services') }]),
+          guarded(['staff.manage'], [{ path: 'staff/mapping', ...page(() => import('@/features/staff/StaffMappingPage'), (w) => `Assign ${lc(w.services)}`) }]),
           guarded(['attendance.view', 'attendance.manage'], [{ path: 'staff/attendance', ...page(() => import('@/features/staff/AttendancePage'), 'Attendance') }]),
 
           // Billing
@@ -85,7 +87,7 @@ const routes: RouteObject[] = [
             { path: 'billing/payments', lazy: async () => ({ Component: (await import('@/features/billing/BillsPage')).PaymentsComponent }), handle: { crumb: 'Payments received' } },
             { path: 'billing/payments/:id', ...page(() => import('@/features/billing/PaymentDetailPage'), 'Payment') },
           ]),
-          guarded(['ledger.view'], [{ path: 'billing/ledger', ...page(() => import('@/features/billing/LedgerPage'), 'Customer ledger') }]),
+          guarded(['ledger.view'], [{ path: 'billing/ledger', ...page(() => import('@/features/billing/LedgerPage'), (w) => `${w.client} ledger`) }]),
 
           // Reports
           guarded(['reports.operations', 'reports.financial', 'reports.staff', 'attendance.view', 'ledger.view'], [
@@ -101,7 +103,7 @@ const routes: RouteObject[] = [
           guarded(['campaigns.manage', 'notifications.view'], [{ path: 'notifications/campaigns', ...page(() => import('@/features/notifications/CampaignsPage'), 'Campaigns') }]),
 
           // Salon administration
-          guarded(['branches.manage'], [{ path: 'branches', ...page(() => import('@/features/admin/BranchesPage'), 'Branches') }]),
+          guarded(['branches.manage'], [{ path: 'branches', ...page(() => import('@/features/admin/BranchesPage'), (w) => w.locations) }]),
           guarded(['users.manage', 'roles.manage'], [{ path: 'users', ...page(() => import('@/features/admin/UsersPage'), 'Users and roles') }]),
           guarded(['audit.view'], [{ path: 'activity', ...page(() => import('@/features/admin/ActivityLogPage'), 'Activity log') }]),
           guarded(['settings.manage', 'integrations.manage'], [{ path: 'settings', ...page(() => import('@/features/admin/SettingsPage'), 'Settings') }]),

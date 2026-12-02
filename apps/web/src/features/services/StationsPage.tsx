@@ -13,11 +13,13 @@ import { useCan } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
 import { qk, usePlaces, useServices } from '@/lib/queries';
+import { useWording } from '@/lib/wording';
 
 const SUGGESTIONS = ['Hair chair', 'Hair wash basin', 'Facial bed', 'Pedicure station', 'Manicure table', 'Makeup station', 'Spa room'];
 
 /** How many chairs, beds and stations each branch has, so it never books more services at once than it has places. */
 export function Component() {
+  const w = useWording();
   const manage = useCan()('services.manage');
   const confirm = useConfirm();
   const client = useQueryClient();
@@ -38,7 +40,7 @@ export function Component() {
   return (
     <div>
       <PageHeader
-        title="Chairs & stations"
+        title={w.resources}
         description="How many chairs, beds and stations each branch has. A branch never books more services at once than it has places for them."
         actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add chair or station</Button>}
       />

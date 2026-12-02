@@ -51,7 +51,7 @@ variables: owners enter them in *Settings → Connections*, where secrets are en
 ## 3. First deployment
 
 ```bash
-git clone <repository> salonos && cd salonos
+git clone <repository> ams && cd ams
 cp deploy/.env.example deploy/.env          # edit: PUBLIC_URL and every secret
 chmod +x deploy/scripts/*.sh
 docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
@@ -185,7 +185,7 @@ Why it works the way it does:
 
 Hosts such as Render or Cloud Run run one process per service. The API can serve the built web app from its own
 address (`WEB_DIST_DIR`) and run the background worker inside the same process (`RUN_WORKER=true`), so a single service
-is the whole of SalonOS, and pages and API share one origin (the refresh cookie is `SameSite=Strict`).
+is the whole of AMS, and pages and API share one origin (the refresh cookie is `SameSite=Strict`).
 
 | Setting | Value |
 | --- | --- |
@@ -243,7 +243,7 @@ Rules for zero-downtime releases:
 
   ```yaml
   scrape_configs:
-    - job_name: salonos
+    - job_name: ams
       metrics_path: /metrics
       authorization: { credentials: <METRICS_TOKEN> }
       static_configs: [{ targets: ['api.internal:4000'] }]

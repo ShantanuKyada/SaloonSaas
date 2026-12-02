@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # API + worker image (same code, different command). Build from the repository root:
-#   docker build -f deploy/Dockerfile.api -t salonos-api .
+#   docker build -f deploy/Dockerfile.api -t ams-api .
 
 ARG NODE_VERSION=24
 

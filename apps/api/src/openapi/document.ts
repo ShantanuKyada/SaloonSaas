@@ -1,4 +1,4 @@
-import { PERMISSIONS } from '@salon/shared';
+import { BRAND, PERMISSIONS } from '@salon/shared';
 import { z, type ZodType } from 'zod';
 import { routeSpecs } from '../core/router.js';
 
@@ -86,10 +86,11 @@ export function buildOpenApiDocument(): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'SalonOS API',
+      title: `${BRAND.name} API`,
       version: '1.0.0',
       description:
-        'Multi-tenant salon management API. Authenticate with `POST /api/v1/auth/login`, then send `Authorization: Bearer <accessToken>`. ' +
+        `${BRAND.full}: multi-tenant appointment management API. ` +
+        'Authenticate with `POST /api/v1/auth/login`, then send `Authorization: Bearer <accessToken>`. ' +
         'Money values are integers in minor units (paise). Timestamps are ISO-8601 UTC; dates are `YYYY-MM-DD` in the branch time zone. ' +
         'Every response is `{ success, data, meta? }` or `{ success: false, message, errorCode, details }`.',
     },

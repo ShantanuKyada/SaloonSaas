@@ -39,14 +39,14 @@ test.describe('Roles and permissions', () => {
     // refresh sent with the same cookie while the app's is still in flight is treated as token reuse and refused (401).
     await expect(page.getByRole('heading', { name: /Good (morning|afternoon|evening)/ })).toBeVisible();
     const token = await page.evaluate(async () => {
-      const r = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'X-Requested-With': 'salonos' }, credentials: 'include' });
+      const r = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'X-Requested-With': 'ams' }, credentials: 'include' });
       return (await r.json()).data.accessToken as string;
     });
     const mine = await page.request.get('/api/v1/branches', { headers: { Authorization: `Bearer ${token}` } });
     const branches = (await mine.json()).data as Array<{ id: string; name: string }>;
     expect(branches.map((b) => b.name)).toEqual(['Glow Rajkot']);
 
-    const owner = await page.request.post('/api/v1/auth/login', { data: { identifier: USERS.owner, password: 'Welcome@2026' }, headers: { 'X-Requested-With': 'salonos' } });
+    const owner = await page.request.post('/api/v1/auth/login', { data: { identifier: USERS.owner, password: 'Welcome@2026' }, headers: { 'X-Requested-With': 'ams' } });
     const ownerToken = (await owner.json()).data.accessToken as string;
     const all = (await (await page.request.get('/api/v1/branches', { headers: { Authorization: `Bearer ${ownerToken}` } })).json()).data as Array<{ id: string; name: string }>;
     const ahmedabad = all.find((b) => b.name === 'Glow Ahmedabad')!;

@@ -39,7 +39,7 @@ for (const theme of ['light', 'dark'] as const) {
   test.describe(`Accessibility, ${theme} theme`, () => {
     for (const screen of SCREENS) {
       test(`${screen.name} has no WCAG A/AA violations`, async ({ page }) => {
-        await page.addInitScript((t) => { try { localStorage.setItem('salonos:theme', t); } catch { /* storage unavailable */ } }, theme);
+        await page.addInitScript((t) => { try { localStorage.setItem('ams:theme', t); } catch { /* storage unavailable */ } }, theme);
         if (screen.user) await signInAs(page, screen.user, screen.path);
         else await page.goto(screen.path);
         await screen.ready(page);

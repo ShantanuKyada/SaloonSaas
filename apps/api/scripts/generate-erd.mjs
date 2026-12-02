@@ -36,7 +36,7 @@ const DOMAINS = [
   },
   {
     title: 'Notifications, support and platform tables',
-    blurb: '`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker. `staff_notifications` is the team\'s in-app bell. `support_tickets` and their messages are the salon\'s conversations with the SalonOS team.',
+    blurb: '`notifications` is a transactional outbox: rows are written in the same transaction as the business change and delivered by the worker. `staff_notifications` is the team\'s in-app bell. `support_tickets` and their messages are the salon\'s conversations with the AMS team.',
     tables: ['notification_templates', 'notifications', 'staff_notifications', 'campaigns', 'customer_notification_preferences', 'consent_events', 'support_tickets', 'support_ticket_messages', 'audit_logs', 'idempotency_keys', 'job_state'],
   },
 ];

@@ -1,5 +1,6 @@
 {
-  "name": "salonos",
+  "name": "ams",
+  "description": "AMS by VSCodesLabs: appointment management for salons, clinics, consultants and other appointment businesses.",
   "private": true,
   "type": "module",
   "workspaces": [

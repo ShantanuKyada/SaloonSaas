@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { organizationProfileSchema, organizationSettingsSchema, TWO_FACTOR_REQUIREMENT_LABELS, TWO_FACTOR_REQUIREMENTS, type OrganizationSettingsInput, type TwoFactorRequirement } from '@salon/shared';
+import { BRAND, organizationProfileSchema, organizationSettingsSchema, TWO_FACTOR_REQUIREMENT_LABELS, TWO_FACTOR_REQUIREMENTS, type OrganizationSettingsInput, type TwoFactorRequirement } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ExternalLink, Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -148,7 +148,7 @@ function BookingPanel() {
             <Switch checked={st.s.allowOutsideHours} onCheckedChange={(v) => st.set({ allowOutsideHours: v })} label="Allow booking outside working hours" description="Only people with the “book outside working hours” permission can use this, and the system asks them to confirm." />
           </Section>
           <Section title="Online booking" description="Let customers book from their phone without calling." footer={saveButton(st, ['onlineBookingEnabled'])}>
-            {!featureOn('online_booking') && <InlineNotice tone="warning" title="Online booking is switched off for your salon">Contact SalonOS support to switch it on. Until then the booking page stays closed, whatever is chosen here.</InlineNotice>}
+            {!featureOn('online_booking') && <InlineNotice tone="warning" title="Online booking is switched off for your salon">Contact {BRAND.support} to switch it on. Until then the booking page stays closed, whatever is chosen here.</InlineNotice>}
             <Switch checked={st.s.onlineBookingEnabled} onCheckedChange={(v) => st.set({ onlineBookingEnabled: v })} label="Customers can book online" />
             {st.s.onlineBookingEnabled && (
               <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm">

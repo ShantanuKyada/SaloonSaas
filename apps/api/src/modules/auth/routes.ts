@@ -1,4 +1,4 @@
-import { changePasswordSchema, loginSchema, mfaConfirmSchema, mfaEnableSchema, mfaLoginSchema } from '@salon/shared';
+import { changePasswordSchema, CSRF_HEADER_VALUE, LEGACY_CSRF_HEADER_VALUES, loginSchema, mfaConfirmSchema, mfaEnableSchema, mfaLoginSchema } from '@salon/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { cookieSecure, env, scaledLimit } from '../../config/env.js';
@@ -52,7 +52,8 @@ function meta(req: Request): ClientMeta {
  * cross-site form or image cannot trigger them (browsers only send it after a CORS preflight we do not allow).
  */
 function requireCsrfHeader(req: Request): void {
-  if (req.get('x-requested-with') !== 'salonos') {
+  const value = req.get('x-requested-with');
+  if (value !== CSRF_HEADER_VALUE && !(value && LEGACY_CSRF_HEADER_VALUES.includes(value))) {
     throw new AppError(403, 'FORBIDDEN', 'Missing request header.');
   }
 }

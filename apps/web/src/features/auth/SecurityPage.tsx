@@ -1,4 +1,4 @@
-import { mfaConfirmSchema, type TwoFactorSetup } from '@salon/shared';
+import { BRAND, mfaConfirmSchema, type TwoFactorSetup } from '@salon/shared';
 import { useMutation } from '@tanstack/react-query';
 import { Copy, Download, KeyRound, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -24,11 +24,11 @@ async function copyText(text: string, what: string) {
 }
 
 function downloadCodes(codes: string[], who: string) {
-  const text = `SalonOS recovery codes for ${who}\nEach code works once. Keep this file somewhere safe and private.\n\n${codes.join('\n')}\n`;
+  const text = `${BRAND.name} recovery codes for ${who}\nEach code works once. Keep this file somewhere safe and private.\n\n${codes.join('\n')}\n`;
   const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'salonos-recovery-codes.txt';
+  a.download = `${BRAND.name.toLowerCase()}-recovery-codes.txt`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -171,7 +171,7 @@ function QrCode({ value }: { value: string }) {
     })();
     return () => { alive = false; };
   }, [value]);
-  return src ? <img src={src} width={208} height={208} alt="QR code that adds SalonOS to your authenticator app" className="rounded-lg border border-line bg-white" /> : <Skeleton className="size-52" />;
+  return src ? <img src={src} width={208} height={208} alt={`QR code that adds ${BRAND.name} to your authenticator app`} className="rounded-lg border border-line bg-white" /> : <Skeleton className="size-52" />;
 }
 
 function SetupWizard({ who, onClose, onDone }: { who: string; onClose: () => void; onDone: () => void | Promise<void> }) {
@@ -248,7 +248,7 @@ function SetupWizard({ who, onClose, onDone }: { who: string; onClose: () => voi
           <p className="text-muted">Google Authenticator, Microsoft Authenticator, Authy or 1Password all work.</p>
         </li>
         <li>
-          <p className="font-medium">2. Add SalonOS to the app</p>
+          <p className="font-medium">2. Add {BRAND.name} to the app</p>
           {loadError ? (
             <div className="mt-2 space-y-2"><FormError message={loadError} /><Button size="sm" variant="outline" onClick={begin}>Try again</Button></div>
           ) : setup ? (

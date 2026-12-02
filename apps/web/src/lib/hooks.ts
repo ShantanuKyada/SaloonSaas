@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { readStored, writeStored } from './storage';
 
 export function useDebounced<T>(value: T, delay = 250): T {
   const [debounced, setDebounced] = useState(value);
@@ -92,12 +93,8 @@ export function useNow(ms = 30_000): number {
 
 export function useTheme(): ['light' | 'dark', () => void] {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try {
-      const stored = localStorage.getItem('salonos:theme');
-      if (stored === 'dark' || stored === 'light') return stored;
-    } catch {
-      /* ignore */
-    }
+    const stored = readStored('local', 'theme');
+    if (stored === 'dark' || stored === 'light') return stored;
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
   useEffect(() => {
@@ -108,11 +105,7 @@ export function useTheme(): ['light' | 'dark', () => void] {
     () => {
       const next = theme === 'dark' ? 'light' : 'dark';
       setTheme(next);
-      try {
-        localStorage.setItem('salonos:theme', next);
-      } catch {
-        /* ignore */
-      }
+      writeStored('local', 'theme', next);
     },
   ];
 }

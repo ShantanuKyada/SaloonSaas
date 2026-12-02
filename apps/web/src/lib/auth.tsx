@@ -2,6 +2,7 @@ import type { FeatureKey, LoginResponse, MfaChallenge, Permission, ScreenKey, Se
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, onSessionLost, onSupportEnded, onUserStale, refreshSession, setAccessToken, setRefreshHandler, setSupportMode, type RefreshResult } from './api';
+import { readStored, removeStored, writeStored } from './storage';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
 
@@ -27,24 +28,20 @@ export interface SupportSession {
 }
 
 // Kept for this browser tab only, so a reload stays in the salon until the support session runs out.
-const SUPPORT_KEY = 'salonos:support';
 function storedSupport(): SupportSession | null {
   try {
-    const raw = sessionStorage.getItem(SUPPORT_KEY);
+    const raw = readStored('session', 'support');
     if (!raw) return null;
     const s = JSON.parse(raw) as SupportSession;
-    return new Date(s.expiresAt).getTime() > Date.now() + 5_000 ? s : (sessionStorage.removeItem(SUPPORT_KEY), null);
+    return new Date(s.expiresAt).getTime() > Date.now() + 5_000 ? s : (removeStored('session', 'support'), null);
   } catch {
     return null;
   }
 }
+// If storage is unavailable, support mode lasts until the page is reloaded.
 function storeSupport(s: SupportSession | null) {
-  try {
-    if (s) sessionStorage.setItem(SUPPORT_KEY, JSON.stringify({ accessToken: s.accessToken, expiresAt: s.expiresAt }));
-    else sessionStorage.removeItem(SUPPORT_KEY);
-  } catch {
-    /* storage unavailable: support mode then lasts until the page is reloaded */
-  }
+  if (s) writeStored('session', 'support', JSON.stringify({ accessToken: s.accessToken, expiresAt: s.expiresAt }));
+  else removeStored('session', 'support');
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);

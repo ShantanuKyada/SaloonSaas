@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CalendarCheck, Check, ChevronLeft, Copy, MapPin, Phone, Scissors } from 'lucide-react';
+import { CalendarCheck, Check, ChevronLeft, Copy, MapPin, Phone } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -144,7 +144,6 @@ export function Component() {
           {step === 2 && <Button size="lg" icon={<CalendarCheck className="size-4" />} loading={book.isPending} onClick={submit}>Confirm booking</Button>}
         </div>
       </div>
-      <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-faint"><Scissors className="size-3" aria-hidden />Online booking by SalonOS</p>
     </PublicFrame>
   );
 }

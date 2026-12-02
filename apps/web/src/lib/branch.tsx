@@ -1,6 +1,7 @@
 import type { BranchSummary } from '@salon/shared';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useUser } from './auth';
+import { readStored, writeStored } from './storage';
 
 // Every screen works in the context of a branch. Receptionists have one; owners can look at one or all.
 
@@ -20,21 +21,13 @@ interface BranchContextValue {
 }
 
 const Ctx = createContext<BranchContextValue | null>(null);
-const storageKey = (orgId: string | undefined) => `salonos:branch:${orgId ?? 'none'}`;
-
-function readStored(orgId: string | undefined): string | null {
-  try {
-    return localStorage.getItem(storageKey(orgId));
-  } catch {
-    return null;
-  }
-}
+const storageName = (orgId: string | undefined) => `branch:${orgId ?? 'none'}`;
 
 export function BranchProvider({ children }: { children: ReactNode }) {
   const user = useUser();
   const branches = useMemo(() => user.branches.filter((b) => b.status === 'active'), [user.branches]);
   const [selection, setSelectionState] = useState<string>(() => {
-    const stored = readStored(user.organization?.id);
+    const stored = readStored('local', storageName(user.organization?.id));
     if (stored === 'all' && branches.length > 1) return 'all';
     if (stored && branches.some((b) => b.id === stored)) return stored;
     return branches[0]?.id ?? 'all';
@@ -52,11 +45,7 @@ export function BranchProvider({ children }: { children: ReactNode }) {
       selection,
       setSelection(v) {
         setSelectionState(v);
-        try {
-          localStorage.setItem(storageKey(user.organization?.id), v);
-        } catch {
-          /* private mode: selection simply is not remembered */
-        }
+        writeStored('local', storageName(user.organization?.id), v); // in private mode it is simply not remembered
       },
       canChoose: branches.length > 1,
       branchId: current?.id ?? '',

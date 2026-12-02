@@ -38,13 +38,13 @@ export function Conversation({ messages, mySide, tz }: { messages: SupportMessag
 
 export interface SupportSummary { unread: number; open: number; waitingForYou: number }
 
-/** Replies from the SalonOS team that this person has not opened yet (for menu badges). */
+/** Replies from the AMS team that this person has not opened yet (for menu badges). */
 export function useSupportSummary() {
   const can = useCan();
   return useQuery({ queryKey: ['support', 'summary'], queryFn: () => api.get<SupportSummary>('/support/summary'), enabled: can(['support.raise', 'support.manage']), refetchInterval: 60_000, staleTime: 30_000 });
 }
 
-/** A small count next to "Help & support" when the SalonOS team has replied. */
+/** A small count next to "Help & support" when the AMS team has replied. */
 export function SupportUnreadBadge() {
   const q = useSupportSummary();
   const n = q.data?.unread ?? 0;
