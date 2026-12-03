@@ -11,7 +11,7 @@ if (!url) throw new Error('DATABASE_MIGRATION_URL is required');
 const DOMAINS = [
   {
     title: 'Tenancy, users and access control',
-    blurb: 'Every tenant-owned table carries `organization_id`; branch-scoped data also carries `branch_id`. Users reach branches through `user_branches` and permissions through their role.',
+    blurb: 'Every tenant-owned table carries `organization_id`; branch-scoped data also carries `branch_id`. Users reach branches through `user_branches` and permissions through their role.\n\nA business\'s own setup lives on `organizations`: its `industry` (whose words and starting setup it uses) and the `preset_version` it started on, the words it changed (`wording`, overrides only), its brand colour and light/dark default (`theme_primary`, `theme_mode`), the addresses of its logo and browser tab icon (`logo_url`, `favicon_url`; the image bytes are in `organization_assets`), the features the platform switched off (`disabled_features`) and its plan. Booking times, tax and document prefixes are in `organization_settings`. The platform\'s *Add a business* wizard creates the organization, its owner, its locations and their `branch_hours`, its settings, starter service groups and skills, its custom fields and its logo in one transaction.',
     tables: ['organizations', 'organization_settings', 'organization_integrations', 'organization_assets', 'branches', 'branch_hours', 'holidays', 'users', 'user_branches', 'user_recovery_codes', 'roles', 'role_permissions', 'permissions', 'refresh_tokens'],
   },
   {
@@ -77,11 +77,26 @@ const fkCols = new Map();
 for (const fk of foreignKeys) for (const col of fk.child_cols) if (col !== 'organization_id') fkCols.set(`${fk.child}.${col}`, true);
 
 const type = (t) => ({ 'timestamp with time zone': 'timestamptz', 'character varying': 'text', integer: 'int', bigint: 'bigint', boolean: 'bool', uuid: 'uuid', text: 'text', jsonb: 'jsonb', date: 'date', 'time without time zone': 'time', numeric: 'numeric', ARRAY: 'array', 'USER-DEFINED': 'citext', smallint: 'smallint', 'double precision': 'float' })[t] ?? t.replace(/\s+/g, '_');
+// Columns worth seeing on a few tables beyond keys, names and statuses: how a business is set up, and where the answers
+// to its own fields are kept.
+const EXTRA_COLUMNS = {
+  organizations: ['industry', 'preset_version', 'wording', 'theme_primary', 'theme_mode', 'logo_url', 'favicon_url', 'disabled_features', 'subscription_plan', 'max_branches'],
+  organization_settings: ['slot_interval_minutes', 'default_buffer_minutes'],
+  organization_assets: ['content_type', 'sha256'],
+  custom_fields: ['entity', 'key', 'type', 'required', 'position'],
+  customers: ['custom_values'],
+  appointments: ['custom_values'],
+};
 const keyColumns = (table) => {
   const cols = byTable.get(table) ?? [];
-  const shown = cols.filter((c) => (pk.get(table) ?? []).includes(c.column_name) || fkCols.has(`${table}.${c.column_name}`) || ['status', 'name', 'full_name', 'code', 'invoice_number', 'booking_number', 'amount', 'grand_total', 'start_at', 'end_at', 'blocked_until', 'email', 'date'].includes(c.column_name));
-  return shown.slice(0, 12);
+  const extra = EXTRA_COLUMNS[table] ?? [];
+  const shown = cols.filter((c) => (pk.get(table) ?? []).includes(c.column_name) || fkCols.has(`${table}.${c.column_name}`) || ['status', 'name', 'full_name', 'code', 'invoice_number', 'booking_number', 'amount', 'grand_total', 'start_at', 'end_at', 'blocked_until', 'email', 'date'].includes(c.column_name) || extra.includes(c.column_name));
+  return shown.slice(0, 12 + extra.length);
 };
+for (const [table, names] of Object.entries(EXTRA_COLUMNS)) {
+  const missingCols = names.filter((n) => !(byTable.get(table) ?? []).some((c) => c.column_name === n));
+  if (missingCols.length) throw new Error(`EXTRA_COLUMNS names columns that no longer exist: ${table}.${missingCols.join(', ')}`);
+}
 
 const allTables = new Set(byTable.keys());
 const placed = new Set(DOMAINS.flatMap((d) => d.tables));
@@ -139,6 +154,9 @@ out += `## Where each rule is enforced
 | Invoice and payment totals add up | deferred constraint triggers verify settlement at commit |
 | Gapless invoice / receipt / booking numbers | \`document_sequences\` row locked inside the issuing transaction |
 | A request is never processed twice | \`idempotency_keys\` unique per organization and key |
+| A new business is created whole or not at all | \`provisionOrganization\` writes the business, owner, locations, hours, settings, starter lists, custom fields and logo in one transaction, after checking the logo's bytes |
+| A logo or tab icon is a real PNG, JPEG or WebP of at most 512 KB, and a brand colour can carry white text | CHECK constraints on \`organization_assets\` (type, size, hash) and \`organizations.theme_primary\` (hex); the API also checks the image's first bytes and the colour's contrast before saving |
+| Each custom field's answers stay valid | \`custom_fields\` keys unique per organization and kind; a field's type never changes after it is added; the API checks \`custom_values\` against the active fields on every write |
 `;
 
 const target = resolve(dirname(fileURLToPath(import.meta.url)), '../../../docs/ERD.md');

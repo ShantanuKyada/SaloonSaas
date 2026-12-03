@@ -15,6 +15,8 @@ Conventions that hold for every table below:
 
 Every tenant-owned table carries `organization_id`; branch-scoped data also carries `branch_id`. Users reach branches through `user_branches` and permissions through their role.
 
+A business's own setup lives on `organizations`: its `industry` (whose words and starting setup it uses) and the `preset_version` it started on, the words it changed (`wording`, overrides only), its brand colour and light/dark default (`theme_primary`, `theme_mode`), the addresses of its logo and browser tab icon (`logo_url`, `favicon_url`; the image bytes are in `organization_assets`), the features the platform switched off (`disabled_features`) and its plan. Booking times, tax and document prefixes are in `organization_settings`. The platform's *Add a business* wizard creates the organization, its owner, its locations and their `branch_hours`, its settings, starter service groups and skills, its custom fields and its logo in one transaction.
+
 ```mermaid
 erDiagram
   branches ||--o{ branch_hours : "branch_id"
@@ -41,10 +43,22 @@ erDiagram
     citext code
     text name
     citext email
+    text logo_url
     text status
+    text subscription_plan
+    int max_branches
+    array disabled_features
+    text industry
+    smallint preset_version
+    jsonb wording
+    text theme_primary
+    text theme_mode
+    text favicon_url
   }
   organization_settings {
     uuid organization_id PK
+    int slot_interval_minutes
+    int default_buffer_minutes
   }
   organization_integrations {
     uuid id PK
@@ -54,6 +68,8 @@ erDiagram
   organization_assets {
     uuid organization_id PK
     text kind PK
+    text content_type
+    text sha256
   }
   branches {
     uuid id PK
@@ -315,6 +331,11 @@ erDiagram
   customers ||--o{ customer_stats : "customer_id"
   custom_fields {
     uuid id PK
+    text entity
+    text key
+    text type
+    bool required
+    int position
     text status
   }
   customers {
@@ -327,6 +348,7 @@ erDiagram
     uuid referred_by_id FK
     text status
     uuid created_by FK
+    jsonb custom_values
   }
   customer_stats {
     uuid customer_id PK
@@ -380,6 +402,7 @@ erDiagram
     uuid created_by FK
     uuid updated_by FK
     uuid series_id FK
+    jsonb custom_values
   }
   appointment_items {
     uuid id PK
@@ -589,3 +612,6 @@ erDiagram
 | Invoice and payment totals add up | deferred constraint triggers verify settlement at commit |
 | Gapless invoice / receipt / booking numbers | `document_sequences` row locked inside the issuing transaction |
 | A request is never processed twice | `idempotency_keys` unique per organization and key |
+| A new business is created whole or not at all | `provisionOrganization` writes the business, owner, locations, hours, settings, starter lists, custom fields and logo in one transaction, after checking the logo's bytes |
+| A logo or tab icon is a real PNG, JPEG or WebP of at most 512 KB, and a brand colour can carry white text | CHECK constraints on `organization_assets` (type, size, hash) and `organizations.theme_primary` (hex); the API also checks the image's first bytes and the colour's contrast before saving |
+| Each custom field's answers stay valid | `custom_fields` keys unique per organization and kind; a field's type never changes after it is added; the API checks `custom_values` against the active fields on every write |
