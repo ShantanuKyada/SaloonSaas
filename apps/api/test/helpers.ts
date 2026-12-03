@@ -1,3 +1,4 @@
+import { createOrganizationSchema } from '@salon/shared';
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
 import request from 'supertest';
@@ -34,23 +35,13 @@ export async function createTenant(label = 'T'): Promise<Tenant> {
   const result = await withSystem((tx) =>
     provisionOrganization(
       tx,
-      {
+      createOrganizationSchema.parse({
         name: `Salon ${code}`,
         code,
-        country: 'IN',
-        currency: 'INR',
         timezone: TZ,
-        industry: 'salon',
-        subscriptionPlan: 'trial',
-        legalName: null,
-        contactPerson: null,
-        email: null,
-        phone: null,
-        taxId: null,
-        maxBranches: null,
-        owner: { fullName: 'Test Owner', email, phone: null, password: PASSWORD },
+        owner: { fullName: 'Test Owner', email, password: PASSWORD, mustChangePassword: false },
         firstBranch: { name: 'Main Branch', code: 'MAIN', city: 'Rajkot' },
-      },
+      }),
       systemContext(null),
     ),
   );

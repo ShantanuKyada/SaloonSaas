@@ -1,20 +1,18 @@
 import { BRAND, SUBSCRIPTION_STATE_LABELS, SUBSCRIPTION_STATES, type SubscriptionState } from '@salon/shared';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Plus } from 'lucide-react';
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { Card, CardHeader, EmptyState, ErrorState, PageHeader, Skeleton, StatCard } from '@/components/ui/display';
 import { DataTable, type Column } from '@/components/ui/table';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtDay } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { CreateSalonDrawer, endsText, PLATFORM_TZ, PlanBadge, stateTone, type Brief, type Overview } from './common';
+import { endsText, PLATFORM_TZ, PlanBadge, stateTone, type Brief, type Overview } from './common';
 
 /** The platform team's home: how many salons, on which plan, and who needs a call this week. */
 export function Component() {
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
   const q = useQuery({ queryKey: ['platform', 'overview'], queryFn: () => api.get<Overview>('/platform/overview') });
   const support = useQuery({ queryKey: ['platform', 'support', 'summary'], queryFn: () => api.get<{ needsReply: number; open: number; urgent: number }>('/platform/support/summary') });
   const o = q.data;
@@ -31,7 +29,7 @@ export function Component() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-6">
-      <PageHeader title="Platform" description={`Every salon on ${BRAND.name}: plans, renewals and who needs attention.`} actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
+      <PageHeader title="Platform" description={`Every salon on ${BRAND.name}: plans, renewals and who needs attention.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
 
       <section aria-label="Salons" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Salons" value={o?.salons.total ?? '…'} loading={q.isLoading} hint={o ? `${o.salons.joinedThisMonth} joined this month` : undefined} to="/platform/salons" />
@@ -93,11 +91,9 @@ export function Component() {
                 </li>
               ))}
             </ul>
-          ) : <EmptyState title="No salons yet" action={<Button onClick={() => setCreating(true)}>Add a salon</Button>} />}
+          ) : <EmptyState title="No salons yet" action={<ButtonLink to="/platform/salons/new">Add a business</ButtonLink>} />}
         </Card>
       </div>
-
-      {creating && <CreateSalonDrawer onClose={() => setCreating(false)} onCreated={(id) => navigate(`/platform/salons/${id}`)} />}
     </div>
   );
 }

@@ -1,17 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   BRAND,
-  BRAND_IMAGE_MAX_BYTES,
   BRAND_IMAGE_TYPES,
-  brandPalettes,
   businessBrandingSchema,
-  contrastRatio,
-  DEFAULT_PRIMARY,
   INDUSTRY_PRESETS,
-  isHexColor,
   isIndustry,
-  isUsableBrandColor,
-  MIN_TEXT_CONTRAST,
   WORDING_KEYS,
   WORDING_MAX_LENGTH,
   type BrandImageKind,
@@ -25,6 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import type { z } from 'zod';
+import { brandImageProblem, ColourField, readBase64, THEME_MODE_OPTIONS, WORD_LABELS } from '@/components/common/BrandFields';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, InlineNotice, Skeleton } from '@/components/ui/display';
 import { Field, FormError, Input, Segmented } from '@/components/ui/form';
@@ -47,31 +41,6 @@ interface Branding {
 
 type FormIn = BusinessBrandingInput;
 type FormOut = z.output<typeof businessBrandingSchema>;
-
-/** What each word is for, in plain words. */
-const WORD_LABELS: Record<WordingKey, string> = {
-  business: 'Your kind of business',
-  client: 'A person who books',
-  clients: 'People who book',
-  provider: 'A person who serves them',
-  providers: 'People who serve them',
-  team: 'Your people, as a group',
-  service: 'One thing you offer',
-  services: 'The things you offer',
-  resource: 'A room, chair or piece of equipment',
-  resources: 'Rooms, chairs or equipment',
-  skill: 'A skill a person has',
-  skills: 'Skills, as a list',
-  location: 'One place of business',
-  locations: 'Places of business',
-  buffer: 'Time kept free after an appointment',
-};
-
-const MODES: Array<{ value: ThemeMode; label: string }> = [
-  { value: 'system', label: 'As the device' },
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-];
 
 const toForm = (b: Branding): FormIn => ({
   wording: Object.fromEntries(WORDING_KEYS.map((k) => [k, b.wording[k] ?? ''])),
@@ -124,7 +93,7 @@ export function BrandingPanel() {
           <ColourField value={form.watch('themePrimary') ?? ''} error={errors.themePrimary?.message} onChange={(v) => form.setValue('themePrimary', v, { shouldDirty: true, shouldValidate: true })} />
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-fg">Light or dark, for anyone who has not picked one in the app</p>
-            <Segmented label="Light or dark" value={form.watch('themeMode')} onChange={(v) => form.setValue('themeMode', v, { shouldDirty: true })} options={MODES} />
+            <Segmented label="Light or dark" value={form.watch('themeMode')} onChange={(v) => form.setValue('themeMode', v, { shouldDirty: true })} options={THEME_MODE_OPTIONS} />
             <p className="text-xs text-muted">Each person can still switch in their account menu.</p>
           </div>
         </Section>
@@ -144,46 +113,6 @@ export function BrandingPanel() {
       </form>
     </div>
   );
-}
-
-function ColourField({ value, error, onChange }: { value: string; error?: string; onChange: (v: string) => void }) {
-  const hex = value.trim().toLowerCase();
-  const shown = isHexColor(hex) ? hex : DEFAULT_PRIMARY;
-  const usable = isHexColor(hex) && isUsableBrandColor(hex);
-  const palette = brandPalettes(usable ? hex : DEFAULT_PRIMARY).light;
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label="Brand colour" optional error={error} hint={hex ? undefined : `Empty: the ${BRAND.name} colour.`}>
-          <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={DEFAULT_PRIMARY} maxLength={7} className="w-32 font-mono" />
-        </Field>
-        <label className="mb-0.5 inline-flex cursor-pointer items-center gap-2 text-sm text-muted">
-          <input type="color" value={shown} onChange={(e) => onChange(e.target.value)} className="size-10 cursor-pointer rounded-lg border border-line bg-surface p-1" aria-label="Pick a colour" />
-          Pick
-        </label>
-        {hex && <Button size="sm" variant="ghost" onClick={() => onChange('')}>Use the {BRAND.name} colour</Button>}
-      </div>
-      {isHexColor(hex) && (
-        <p className={usable ? 'text-sm text-muted' : 'text-sm text-danger'}>
-          White text on it: {contrastRatio(hex, '#ffffff').toFixed(1)}:1 {usable ? '— easy to read.' : `— too faint (needs ${MIN_TEXT_CONTRAST}:1). Pick a darker shade.`}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-2 p-3" aria-label="Preview">
-        <span className="rounded-lg px-3 py-2 text-sm font-medium" style={{ background: palette.primary, color: palette.primaryFg }}>New appointment</span>
-        <span className="rounded-full px-2.5 py-1 text-xs font-medium" style={{ background: palette.primarySoft, color: palette.primarySoftFg }}>Confirmed</span>
-        <span className="text-sm font-medium underline" style={{ color: palette.primary }}>A link</span>
-      </div>
-    </div>
-  );
-}
-
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
-    reader.onerror = () => reject(reader.error ?? new Error('The file could not be read.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 function ImageField({ kind, label, hint, url }: { kind: BrandImageKind; label: string; hint: string; url: string | null }) {
@@ -209,8 +138,8 @@ function ImageField({ kind, label, hint, url }: { kind: BrandImageKind; label: s
 
   async function pick(file: File) {
     setError(null);
-    if (!(BRAND_IMAGE_TYPES as readonly string[]).includes(file.type)) return setError('Choose a PNG, JPEG or WebP image.');
-    if (file.size > BRAND_IMAGE_MAX_BYTES) return setError('Choose an image of 512 KB or less.');
+    const problem = brandImageProblem(file);
+    if (problem) return setError(problem);
     try {
       upload.mutate({ contentType: file.type, data: await readBase64(file) });
     } catch {

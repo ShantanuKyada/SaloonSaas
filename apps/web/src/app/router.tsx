@@ -119,6 +119,7 @@ const routes: RouteObject[] = [
             children: [
               { path: 'platform', ...page(() => import('@/features/platform/PlatformDashboardPage'), 'Platform') },
               { path: 'platform/salons', ...page(() => import('@/features/platform/SalonsPage'), 'Salons') },
+              { path: 'platform/salons/new', ...page(() => import('@/features/platform/NewBusinessPage'), 'Add a business') },
               { path: 'platform/salons/:id', ...page(() => import('@/features/platform/SalonDetailPage'), 'Salon') },
               { path: 'platform/support', ...page(() => import('@/features/platform/SupportInboxPage'), 'Support') },
               { path: 'platform/support/:id', ...page(() => import('@/features/platform/PlatformTicketPage'), 'Ticket') },

@@ -13,6 +13,7 @@ export * from './errors.js';
 export * from './templates.js';
 export * from './theme.js';
 export * from './wording.js';
+export * from './industry-setup.js';
 export * from './schemas/common.js';
 export * from './schemas/admin.js';
 export * from './schemas/catalog.js';

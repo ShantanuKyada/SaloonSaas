@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Button } from '@/components/ui/button';
+import { ButtonLink } from '@/components/ui/button';
 import { Badge, Card, EmptyState, PageHeader } from '@/components/ui/display';
 import { SearchInput, Segmented } from '@/components/ui/form';
 import { DataTable, type Column } from '@/components/ui/table';
@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
-import { CreateSalonDrawer, endsText, PLATFORM_TZ, PlanBadge, STATUS, type OrgRow } from './common';
+import { endsText, PLATFORM_TZ, PlanBadge, STATUS, type OrgRow } from './common';
 
 const FILTER_LABELS: Record<PlatformOrgFilter, string> = { all: 'All', trial: 'Free trial', paid: 'Paid', attention: 'Needs attention', suspended: 'Suspended', archived: 'Archived' };
 const isFilter = (v: string | null): v is PlatformOrgFilter => !!v && (PLATFORM_ORG_FILTERS as readonly string[]).includes(v);
@@ -23,7 +23,6 @@ export function Component() {
   const filter: PlatformOrgFilter = isFilter(params.get('filter')) ? (params.get('filter') as PlatformOrgFilter) : 'all';
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [creating, setCreating] = useState(false);
   const term = useDebounced(search);
   const q = useQuery({ queryKey: ['platform', 'orgs', filter, term, page], queryFn: () => api.list<OrgRow>('/platform/organizations', { filter, search: term || undefined, page, pageSize: 25 }), placeholderData: (p) => p });
 
@@ -40,7 +39,7 @@ export function Component() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Salons" description={`Every salon on ${BRAND.name}. Open one to see its details, plan, features and screens.`} actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
+      <PageHeader title="Salons" description={`Every salon on ${BRAND.name}. Open one to see its details, plan, features and screens.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
       <Card padded={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="overflow-x-auto"><Segmented label="Show" value={filter} onChange={(v) => { setParams(v === 'all' ? {} : { filter: v }, { replace: true }); setPage(1); }} options={PLATFORM_ORG_FILTERS.map((f) => ({ value: f, label: FILTER_LABELS[f] }))} /></div>
@@ -58,7 +57,6 @@ export function Component() {
           empty={<EmptyState title={filter === 'all' ? 'No salons found' : `No salons in “${FILTER_LABELS[filter]}”`} description={filter === 'attention' ? 'No trial or paid plan ends in the next 14 days.' : undefined} />}
         />
       </Card>
-      {creating && <CreateSalonDrawer onClose={() => setCreating(false)} onCreated={(id) => navigate(`/platform/salons/${id}`)} />}
     </div>
   );
 }

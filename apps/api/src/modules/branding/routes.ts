@@ -89,22 +89,33 @@ export function brandAssetUrl(orgId: string, kind: BrandImageKind, sha256: strin
 
 const URL_COLUMN = { logo: 'logoUrl', favicon: 'faviconUrl' } as const;
 
+/** Checks an upload really is a small PNG, JPEG or WebP image, and gives its bytes and hash. */
+export function decodeBrandImage(upload: { contentType: BrandImageType; data: string }): { data: Buffer; sha256: string } {
+  const data = Buffer.from(upload.data, 'base64');
+  if (data.length === 0 || data.length > BRAND_IMAGE_MAX_BYTES) throw new AppError(400, 'VALIDATION_ERROR', 'The image must be 512 KB or smaller.');
+  if (!looksLike(upload.contentType, data)) throw new AppError(400, 'VALIDATION_ERROR', 'That file is not a PNG, JPEG or WebP image.');
+  return { data, sha256: createHash('sha256').update(data).digest('hex') };
+}
+
+/** Stores the business's logo or browser tab icon and points the business at its new address. */
+export async function saveBrandImage(t: Tx, orgId: string, kind: BrandImageKind, contentType: BrandImageType, image: { data: Buffer; sha256: string }): Promise<string> {
+  await t
+    .insertInto('organizationAssets')
+    .values({ organizationId: orgId, kind, contentType, data: image.data, sha256: image.sha256 })
+    .onConflict((oc) => oc.columns(['organizationId', 'kind']).doUpdateSet({ contentType, data: image.data, sha256: image.sha256, updatedAt: new Date() }))
+    .execute();
+  const url = brandAssetUrl(orgId, kind, image.sha256);
+  await t.updateTable('organizations').set({ [URL_COLUMN[kind]]: url, updatedAt: new Date() }).where('id', '=', orgId).execute();
+  return url;
+}
+
 branding.put('/:kind', { summary: 'Upload the logo or the browser tab icon (PNG, JPEG or WebP, up to 512 KB)', permissions: ['settings.manage'], body: brandImageUploadSchema, status: 200 }, async ({ tx, auth, params, body }) => {
   const kind = kindParam.safeParse(params.kind);
   if (!kind.success) throw notFound('Image');
-  const data = Buffer.from(body.data, 'base64');
-  if (data.length === 0 || data.length > BRAND_IMAGE_MAX_BYTES) throw new AppError(400, 'VALIDATION_ERROR', 'The image must be 512 KB or smaller.');
-  if (!looksLike(body.contentType, data)) throw new AppError(400, 'VALIDATION_ERROR', 'That file is not a PNG, JPEG or WebP image.');
-  const sha256 = createHash('sha256').update(data).digest('hex');
+  const image = decodeBrandImage(body);
   return tx(async (t) => {
     const orgId = requireOrgId(auth);
-    await t
-      .insertInto('organizationAssets')
-      .values({ organizationId: orgId, kind: kind.data, contentType: body.contentType, data, sha256 })
-      .onConflict((oc) => oc.columns(['organizationId', 'kind']).doUpdateSet({ contentType: body.contentType, data, sha256, updatedAt: new Date() }))
-      .execute();
-    const url = brandAssetUrl(orgId, kind.data, sha256);
-    await t.updateTable('organizations').set({ [URL_COLUMN[kind.data]]: url, updatedAt: new Date() }).where('id', '=', orgId).execute();
+    await saveBrandImage(t, orgId, kind.data, body.contentType, image);
     await audit(t, auth, { action: 'organization.branding_updated', entityType: 'organization', entityId: orgId, summary: `Uploaded a new ${KIND_WORDS[kind.data]}` });
     return loadBranding(t, orgId);
   });

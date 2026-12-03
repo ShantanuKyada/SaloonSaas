@@ -208,6 +208,13 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
   read through `useWording()`. The menu, breadcrumbs, page titles and search use it. The Salon preset reproduces the
   original wording exactly. The platform sets `organizations.industry` (and `preset_version`, so a later change to a
   preset's defaults never surprises a business that set up on the old one).
+* **Starting setup per industry:** `INDUSTRY_SETUP` (`packages/shared/src/industry-setup.ts`) holds what a new business
+  starts with: features off, opening hours, slot step and buffer, starter service groups and skills, and suggested
+  custom fields. The platform's *Add a business* wizard (`features/platform/NewBusinessPage.tsx`) fills its steps from it
+  and sends the result in one `POST /platform/organizations`; `provisionOrganization` creates the business, its
+  locations, hours, settings, starter lists, fields and logo in one transaction, and uses `INDUSTRY_SETUP` for anything the
+  request leaves out. What is saved belongs to the business, so changing `INDUSTRY_SETUP` never touches an existing one.
+  The setup guide (`SetupGuidePage`) and its step names (`onboardingStepLabels()`) use the business's words.
 * **Business branding:** the session carries the brand colour, light/dark default, logo and favicon. `useBusinessLook()`
   overrides the `--primary*` tokens at runtime from one colour (`brandPalettes()` in `packages/shared/src/theme.ts`
   derives hover, soft and dark-theme shades and checks each for WCAG AA contrast; a colour white text cannot sit on is

@@ -2,7 +2,8 @@ import { FEATURE_KEYS, type FeatureKey } from '../features.js';
 import { SCREEN_KEYS, type ScreenKey } from '../screens.js';
 import { PLANS } from '../subscription.js';
 import { THEME_MODES, isUsableBrandColor } from '../theme.js';
-import { INDUSTRIES, WORDING_KEYS, WORDING_MAX_LENGTH, type WordingKey } from '../wording.js';
+import { INDUSTRIES, lc, WORDING_KEYS, WORDING_MAX_LENGTH, type Wording, type WordingKey } from '../wording.js';
+import { CUSTOM_FIELD_ENTITIES, customFieldSchema, MAX_CUSTOM_FIELDS } from '../custom-fields.js';
 import { z } from 'zod';
 import { HOME_SCREENS, INTEGRATION_KINDS, TWO_FACTOR_REQUIREMENTS } from '../constants.js';
 import { ALL_PERMISSIONS } from '../permissions.js';
@@ -85,38 +86,6 @@ export const branchCodeSchema = z
   .trim()
   .toUpperCase()
   .regex(/^[A-Z0-9]{2,10}$/, 'Use 2–10 letters or numbers');
-
-export const createOrganizationSchema = z.object({
-  name: zName,
-  code: orgCodeSchema,
-  legalName: optionalText(200),
-  contactPerson: optionalText(120),
-  email: optionalEmail,
-  phone: optionalPhone,
-  country: z.string().length(2).toUpperCase().default('IN'),
-  currency: z.string().length(3).toUpperCase().default('INR'),
-  timezone: timezoneSchema.default('Asia/Kolkata'),
-  taxId: optionalText(40),
-  /** Which industry's words the business uses (Customers or Patients, Branches or Offices …). */
-  industry: z.enum(INDUSTRIES).default('salon'),
-  /** A new salon starts on the free trial (two months) unless it is paid from the start. */
-  subscriptionPlan: z.enum(PLANS).default('trial'),
-  /** Paid salons: the last day of the paid period. */
-  paidUntil: zDate.optional(),
-  maxBranches: z.number().int().min(1).max(1000).nullish(),
-  owner: z.object({
-    fullName: zName,
-    email: zEmail,
-    phone: optionalPhone,
-    password: passwordSchema,
-  }),
-  firstBranch: z.object({
-    name: zName,
-    code: branchCodeSchema,
-    city: optionalText(80),
-  }),
-});
-export type CreateOrganizationInput = z.input<typeof createOrganizationSchema>;
 
 export const updateOrganizationStatusSchema = z.object({
   status: z.enum(['active', 'suspended', 'archived']).optional(),
@@ -279,6 +248,78 @@ export const branchHoursSchema = z.object({
 });
 export type BranchHoursInput = z.input<typeof branchHoursSchema>;
 
+const newBranchSchema = z.object({
+  name: zName,
+  code: branchCodeSchema,
+  city: optionalText(80),
+});
+const featureKeySchema = z.enum(FEATURE_KEYS as [FeatureKey, ...FeatureKey[]]);
+const slotMinutesSchema = z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]);
+const dayHoursListSchema = branchHoursSchema.shape.hours.refine((days) => new Set(days.map((d) => d.weekday)).size === 7, 'Give each day of the week once');
+
+export const createOrganizationSchema = z.object({
+  name: zName,
+  code: orgCodeSchema,
+  legalName: optionalText(200),
+  contactPerson: optionalText(120),
+  email: optionalEmail,
+  phone: optionalPhone,
+  country: z.string().length(2).toUpperCase().default('IN'),
+  currency: z.string().length(3).toUpperCase().default('INR'),
+  timezone: timezoneSchema.default('Asia/Kolkata'),
+  taxId: optionalText(40),
+  /** Which industry's words the business uses (Customers or Patients, Branches or Offices …). */
+  industry: z.enum(INDUSTRIES).default('salon'),
+  /** A new salon starts on the free trial (two months) unless it is paid from the start. */
+  subscriptionPlan: z.enum(PLANS).default('trial'),
+  /** Paid salons: the last day of the paid period. */
+  paidUntil: zDate.optional(),
+  maxBranches: z.number().int().min(1).max(1000).nullish(),
+  owner: z.object({
+    fullName: zName,
+    email: zEmail,
+    phone: optionalPhone,
+    password: passwordSchema,
+    /** The password is a temporary one: the owner chooses their own at first sign-in. Only scripts and tests turn it off. */
+    mustChangePassword: z.boolean().default(true),
+  }),
+  firstBranch: newBranchSchema,
+  /** More locations created with the business (same hours and time zone). */
+  moreBranches: z.array(newBranchSchema).max(19).default([]),
+
+  // The business's starting setup (the "Add a business" wizard). Anything left out takes the industry's default
+  // (INDUSTRY_SETUP), so the older one-page form and scripts keep working unchanged.
+  /** Features switched off at the start. */
+  disabledFeatures: z.array(featureKeySchema).max(50).optional(),
+  /** Words changed from the industry's set. */
+  wording: wordingOverridesSchema.optional(),
+  themePrimary: z.union([brandColorSchema, z.literal('')]).nullish().transform((v) => v || null),
+  themeMode: z.enum(THEME_MODES).default('system'),
+  logo: brandImageUploadSchema.optional(),
+  /** Opening hours for every location created now. */
+  hours: dayHoursListSchema.optional(),
+  slotIntervalMinutes: slotMinutesSchema.optional(),
+  defaultBufferMinutes: z.number().int().min(0).max(120).optional(),
+  /** The industry's starter groups for services and skills for providers. */
+  starterCatalogue: z.boolean().default(true),
+  /** The business's own fields on clients and appointments. */
+  customFields: z.array(customFieldSchema).max(MAX_CUSTOM_FIELDS * 2).default([]),
+}).superRefine((o, ctx) => {
+  const codes = [o.firstBranch, ...o.moreBranches].map((b) => b.code.toUpperCase());
+  codes.forEach((code, i) => {
+    if (codes.indexOf(code) !== i) ctx.addIssue({ code: 'custom', path: ['moreBranches', i - 1, 'code'], message: 'Each location needs its own code' });
+  });
+  for (const entity of CUSTOM_FIELD_ENTITIES) {
+    const labels = o.customFields.filter((f) => f.entity === entity).map((f) => f.label.toLowerCase());
+    if (labels.length > MAX_CUSTOM_FIELDS) ctx.addIssue({ code: 'custom', path: ['customFields'], message: `Up to ${MAX_CUSTOM_FIELDS} ${entity} fields` });
+    labels.forEach((label, i) => {
+      if (labels.indexOf(label) !== i) ctx.addIssue({ code: 'custom', path: ['customFields'], message: `Two ${entity} fields are called “${label}”` });
+    });
+  }
+});
+export type CreateOrganizationInput = z.input<typeof createOrganizationSchema>;
+
+
 export const holidaySchema = z.object({
   date: zDate,
   name: z.string().trim().min(2).max(80),
@@ -349,16 +390,19 @@ export const ONBOARDING_STEPS = [
   'ready',
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
-export const ONBOARDING_STEP_LABELS: Record<OnboardingStep, string> = {
-  salon: 'Salon information',
-  branches: 'Branches',
-  services: 'Services',
-  staff: 'Staff',
-  expertise: 'Staff expertise',
-  hours: 'Business hours',
-  messaging: 'WhatsApp & email',
-  ready: 'Ready to use',
-};
+/** The setup checklist's step names in the business's own words ("Clinic information", "Practitioners" …). */
+export function onboardingStepLabels(w: Wording): Record<OnboardingStep, string> {
+  return {
+    salon: `${w.business} information`,
+    branches: w.locations,
+    services: w.services,
+    staff: w.providers,
+    expertise: `Who does which ${lc(w.service)}`,
+    hours: 'Working hours',
+    messaging: 'WhatsApp & email',
+    ready: 'Ready to use',
+  };
+}
 
 export const onboardingStepSchema = z.object({
   step: z.enum(ONBOARDING_STEPS),
