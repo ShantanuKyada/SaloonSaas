@@ -114,8 +114,10 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
 
 ## Owner: setting up and steering
 
-* **First time:** *Settings → Setup guide* walks through the salon details, branches, services, team, skills, working hours and
-  messaging. Each step opens the real screen, and ticks appear by themselves.
+* **First time:** *Settings → Setup guide* walks through the business details, locations, services, team, who does what,
+  working hours and messaging, in your industry's words (a clinic sees *Treatments* and *Practitioners*, a law firm
+  *Consultation types* and *Lawyers*). Each step opens the real screen, and ticks appear by themselves. If the AMS team
+  created your business, sign in with the temporary password they gave you; you are asked to choose your own straight away.
 * **Dashboard:** choose the period (Today, This week, This month …). Revenue, appointments, customers served, pending payments,
   branches side by side, top services and customers. Orange and blue cards are things to act on (overdue payments, a quiet
   tomorrow, a team member with no services).
@@ -246,6 +248,25 @@ Moving a booking and booking again need online booking to be on (*Settings → B
 ## AMS platform team: plans, features, screens and support mode
 
 Sign in as the platform administrator. Two pages: **Dashboard** and **Salons**.
+
+**Adding a business.** *Add a business* (on either page) opens a seven-step wizard. Nothing is saved until the last step.
+
+1. **Business details:** name, web code (the online booking address), contact details, legal name, tax ID, time zone.
+2. **Industry:** Salon, Clinic, Law firm, Consultancy or Other business. Each card shows its words, the features it
+   starts with switched off and its usual hours. Choosing one fills in the next steps; choosing another later starts
+   them again from that industry (colour and logo stay).
+3. **Features and setup:** each feature on or off, how far apart bookable times are, the time kept free after each
+   appointment, starter groups and skills (on unless you switch them off), and suggested fields to tick (a clinic is
+   offered *Allergies*, *Blood group*, *Reason for visit* …).
+4. **Branding:** attach the logo, choose the colour (a colour too faint for white text is caught here), light or dark,
+   and change any word the business says differently. The preview shows the business's screens in light and dark.
+5. **Locations and owner:** one or more locations with their codes, the opening hours they all start with, and the
+   owner's login. A temporary password is suggested; the owner must change it at first sign-in.
+6. **Plan:** free trial, or paid until a date; optionally the most locations it may have.
+7. **Review and create:** everything on one page, with *Change* next to each part.
+
+*Next* stops on a step until its boxes are right, and a step with a problem is marked in the list of steps. Leaving the
+wizard part-way asks first.
 
 **Plans.** Every new salon starts on a **free trial of two months**. After that it moves to the **paid plan**, which runs
 until a date you set. On a salon's page, **Plan** tab: choose *Free trial* or *Paid*, tap a preset (+7 days, +14 days,

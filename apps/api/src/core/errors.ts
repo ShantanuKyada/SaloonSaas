@@ -66,7 +66,7 @@ const CONSTRAINT_MESSAGES: Record<string, { code: ErrorCode; message: string; st
   packages_organization_id_code_key: { code: 'DUPLICATE_RECORD', message: 'This package code is already used.' },
   offers_code_unique: { code: 'DUPLICATE_RECORD', message: 'This offer code is already used.' },
   branches_organization_id_code_key: { code: 'DUPLICATE_RECORD', message: 'This branch code is already used.' },
-  organizations_code_key: { code: 'DUPLICATE_RECORD', message: 'This salon code is already taken.' },
+  organizations_code_key: { code: 'DUPLICATE_RECORD', message: 'This web code is already taken.' },
   expertise_name_unique: { code: 'DUPLICATE_RECORD', message: 'An expertise with this name already exists.' },
   service_categories_name_unique: { code: 'DUPLICATE_RECORD', message: 'A category with this name already exists.' },
   roles_organization_id_key_key: { code: 'DUPLICATE_RECORD', message: 'A role with this name already exists.' },

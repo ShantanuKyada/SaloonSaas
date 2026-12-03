@@ -179,7 +179,8 @@ export async function provisionSalon(request: APIRequestContext, opts: { industr
     name: `E2E Salon ${code}`,
     code,
     ...(opts.industry ? { industry: opts.industry } : {}),
-    owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD },
+    // A known password the tests sign in with, not a temporary one.
+    owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD, mustChangePassword: false },
     firstBranch: { name: 'E2E Branch', code: 'E2E', city: 'Rajkot' },
   });
   return {
