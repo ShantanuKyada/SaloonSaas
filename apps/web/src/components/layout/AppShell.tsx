@@ -60,7 +60,7 @@ function BranchSelector() {
     <Menu
       trigger={
         <Button variant="outline" size="sm" icon={<Building2 className="size-4" />}>
-          <span className="max-w-20 truncate sm:max-w-32">{selection === 'all' ? 'All branches' : branch.name}</span>
+          <span className="max-w-32 truncate">{selection === 'all' ? 'All branches' : branch.name}</span>
           <span className="sr-only">, choose branch</span>
           <ChevronDown className="size-4" />
         </Button>
@@ -122,6 +122,7 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
   const navigate = useNavigate();
   const [theme, toggleTheme] = useTheme(user.organization?.theme.mode);
   const w = useWording();
+  const { canChoose: canChooseBranch } = useBranch();
 
   const newItems = [
     { label: 'New appointment', icon: <CalendarPlus className="size-4" />, onSelect: () => quick.newAppointment(), hidden: !can('appointments.create'), hint: 'N' },
@@ -137,7 +138,11 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
         <MenuIcon className="size-5" />
       </IconButton>
       <div className="min-w-0 flex-1">
-        <Breadcrumbs />
+        {/* On a phone the branch picker leaves no room for the title, which would shrink to one letter; each page's own
+            heading already says where you are. */}
+        <div className={canChooseBranch ? 'hidden sm:block' : undefined}>
+          <Breadcrumbs />
+        </div>
       </div>
       {can(['customers.view', 'appointments.view', 'billing.view']) && (
         <button type="button" onClick={onSearch} className="hidden h-9 w-64 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 text-sm text-muted hover:border-line-strong md:flex">
