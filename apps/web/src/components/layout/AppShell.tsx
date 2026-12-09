@@ -59,8 +59,10 @@ function BranchSelector() {
   return (
     <Menu
       trigger={
-        <Button variant="outline" size="sm" icon={<Building2 className="size-4" />}>
-          <span className="max-w-32 truncate">{selection === 'all' ? 'All branches' : branch.name}</span>
+        // Allowed to shrink, so on a narrow phone the branch name is shortened instead of pushing the account button off
+        // the screen.
+        <Button variant="outline" size="sm" className="min-w-0 shrink" icon={<Building2 className="size-4" />}>
+          <span className="min-w-0 max-w-32 truncate">{selection === 'all' ? 'All branches' : branch.name}</span>
           <span className="sr-only">, choose branch</span>
           <ChevronDown className="size-4" />
         </Button>
