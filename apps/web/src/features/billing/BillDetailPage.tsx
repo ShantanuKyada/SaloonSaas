@@ -1,6 +1,6 @@
 import { PAYMENT_METHOD_LABELS, formatPercentBp, type InvoiceDto } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, CheckCircle2, MessageCircle, Printer, Scale, Wallet } from 'lucide-react';
+import { Ban, CheckCircle2, MessageCircle, Printer, Scale, Send, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -26,6 +26,11 @@ export function Component() {
   const { timezone } = useBranch();
   const [dialog, setDialog] = useState<null | 'void' | 'adjust'>(null);
   const q = useQuery({ queryKey: qk.invoice(id ?? ''), queryFn: () => api.get<InvoiceDto>(`/billing/invoices/${id}`), enabled: !!id });
+  const send = useMutation({
+    mutationFn: () => api.post<{ queued: number }>(`/billing/invoices/${id}/send`),
+    onSuccess: () => toast.success('Bill queued', { description: 'It goes out by WhatsApp or email, depending on what the customer has agreed to.' }),
+    onError: toastError,
+  });
   if (q.isLoading) return <div role="status" aria-label="Loading bill" className="mx-auto max-w-3xl space-y-3"><Skeleton className="h-16" /><Skeleton className="h-80" /></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const inv = q.data;
@@ -45,6 +50,7 @@ export function Component() {
           actions={
             <>
               <Button variant="outline" icon={<Printer className="size-4" />} onClick={() => window.print()}>Print receipt</Button>
+              {inv.status === 'issued' && can('billing.view') && <Button variant="outline" icon={<Send className="size-4" />} loading={send.isPending} onClick={() => send.mutate()}>Send bill</Button>}
               {phone && <a className="inline-flex h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium hover:bg-surface-2" href={`https://wa.me/${phone}?text=${shareText}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" aria-hidden />Share on WhatsApp</a>}
               {inv.status === 'issued' && inv.balanceDue > 0 && can('payments.collect') && <Button icon={<Wallet className="size-4" />} onClick={() => navigate(`/billing/collect?customerId=${inv.customer.id}&invoiceId=${inv.id}`)}>Collect {money(inv.balanceDue)}</Button>}
             </>

@@ -5,12 +5,19 @@ import {
   organizationProfileSchema,
   organizationSettingsSchema,
   paginationQuery,
+  SCREENS,
+  screenDef,
+  screenReleaseSchema,
   updateOrganizationStatusSchema,
+  type ScreenDef,
+  type ScreenRelease,
+  type ScreenStatus,
 } from '@salon/shared';
 import { sql } from 'kysely';
 import { audit } from '../../core/audit.js';
 import { invalidatePrincipal, requireOrgId } from '../../core/auth-context.js';
 import { AppError, notFound } from '../../core/errors.js';
+import { invalidateReleases } from '../../core/releases.js';
 import { createRouter, paged } from '../../core/router.js';
 import { loadOrg, optionalPhone } from '../../core/validation.js';
 import { provisionOrganization } from './provision.js';
@@ -128,6 +135,77 @@ platform.patch(
 );
 
 // ───────────── Organization (owner) ─────────────
+// A developer opens a salon to work inside it (see `actingOrgId` in core/auth-context.ts). The browser then sends the
+// salon's id in `X-Acting-Organization`; this call checks the salon exists and leaves a record that it was opened.
+platform.post('/organizations/:id/open', { summary: 'Open a salon as a developer', auth: 'platform', status: 200 }, async ({ tx, auth, params }) =>
+  tx(async (t) => {
+    const salon = await t.selectFrom('organizations').select(['id', 'code', 'name', 'status']).where('id', '=', params.id!).executeTakeFirst();
+    if (!salon) throw notFound('Salon');
+    await audit(t, auth, {
+      organizationId: salon.id,
+      action: 'platform.developer_opened_salon',
+      entityType: 'organization',
+      entityId: salon.id,
+      summary: `Developer ${auth.fullName} opened "${salon.name}" to work inside it`,
+    });
+    return salon;
+  }),
+);
+
+platform.get('/screens', { summary: 'Release status of every screen', auth: 'platform' }, async ({ tx }) =>
+  tx(async (t) => {
+    const rows = await t
+      .selectFrom('screenReleases as r')
+      .leftJoin('users as u', 'u.id', 'r.updatedBy')
+      .select(['r.screenKey', 'r.status', 'r.note', 'r.updatedAt', 'u.fullName as updatedByName'])
+      .execute();
+    const set = new Map(rows.map((r) => [r.screenKey, r]));
+    const releases: ScreenRelease[] = SCREENS.map((s) => {
+      const row = set.get(s.key);
+      const status: ScreenStatus = row?.status === 'live' || row?.status === 'development' ? row.status : s.defaultStatus;
+      return {
+        key: s.key,
+        label: s.label,
+        group: s.group,
+        description: s.description,
+        status,
+        defaultStatus: s.defaultStatus,
+        apiEnforced: Boolean((s as ScreenDef).api?.length),
+        note: row?.note ?? null,
+        updatedAt: row ? new Date(row.updatedAt).toISOString() : null,
+        updatedByName: row?.updatedByName ?? null,
+      };
+    });
+    return releases;
+  }),
+);
+
+platform.put('/screens/:key', { summary: 'Release a screen (live) or take it back into development', auth: 'platform', body: screenReleaseSchema }, async ({ tx, auth, params, body }) =>
+  tx(async (t) => {
+    const key = params.key!;
+    const def = screenDef(key);
+    if (!def) throw notFound('Screen');
+    const before = await t.selectFrom('screenReleases').select('status').where('screenKey', '=', key).executeTakeFirst();
+    const now = new Date();
+    await t
+      .insertInto('screenReleases')
+      .values({ screenKey: key, status: body.status, note: body.note, updatedBy: auth.userId, updatedAt: now })
+      .onConflict((oc) => oc.column('screenKey').doUpdateSet({ status: body.status, note: body.note, updatedBy: auth.userId, updatedAt: now }))
+      .execute();
+    invalidateReleases();
+    await audit(t, auth, {
+      organizationId: null,
+      action: 'platform.screen_release_changed',
+      entityType: 'screen',
+      entityId: key,
+      summary: body.status === 'live' ? `Screen "${def.label}" released: live for everyone` : `Screen "${def.label}" taken back into development`,
+      before: { status: before?.status ?? def.defaultStatus },
+      after: { status: body.status, note: body.note },
+    });
+    return { key, status: body.status, note: body.note };
+  }),
+);
+
 const org = createRouter('/organization', 'Salon profile & settings');
 
 org.get('/', { summary: 'Salon profile', permissions: ['settings.manage'] }, async ({ tx, auth }) =>

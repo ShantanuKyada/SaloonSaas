@@ -8,8 +8,8 @@ import { friendlyError } from '@/lib/errors';
 
 /** Shows a plain-language error as a toast (what happened and what to try). */
 export function toastError(error: unknown, fallbackTitle?: unknown): void {
-  // The app is already moving this person to the two-step set-up screen (see onUserStale); an error toast would only be noise.
-  if (error instanceof ApiError && error.errorCode === 'MFA_SETUP_REQUIRED') return;
+  // The app is already moving this person to the two-step set-up screen or the "not ready yet" page (see onUserStale); an error toast would only be noise.
+  if (error instanceof ApiError && (error.errorCode === 'MFA_SETUP_REQUIRED' || error.errorCode === 'SCREEN_NOT_RELEASED')) return;
   const e = friendlyError(error);
   toast.error(typeof fallbackTitle === 'string' ? fallbackTitle : e.title, { description: [e.message, e.hints.length ? e.hints.join(' · ') : null].filter(Boolean).join(' '), duration: 8000 });
 }

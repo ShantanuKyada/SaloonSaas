@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { useCan, useUser } from '@/lib/auth';
+import { useCan, useScreens, useUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { visibleNav, type NavGroup } from './nav';
 
@@ -43,6 +43,7 @@ function Group({ group, onNavigate }: { group: NavGroup; onNavigate?: () => void
 
 function Item({ item, onNavigate, top }: { item: NavGroup['items'][number]; onNavigate?: () => void; top?: boolean }) {
   const Icon = item.icon;
+  const screens = useScreens();
   return (
     <NavLink
       to={item.to}
@@ -52,14 +53,21 @@ function Item({ item, onNavigate, top }: { item: NavGroup['items'][number]; onNa
     >
       {top && Icon && <Icon className="size-[18px]" aria-hidden />}
       {item.label}
+      {screens.developer && screens.inDevelopment(item.screen) && <DevMark />}
     </NavLink>
   );
+}
+
+/** Shown to developers next to a screen that is not released yet; everyone else does not see the screen at all. */
+export function DevMark() {
+  return <span className="ml-auto rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">In development</span>;
 }
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const can = useCan();
   const user = useUser();
-  const groups = visibleNav((p) => can(p));
+  const screens = useScreens();
+  const groups = visibleNav((p) => can(p), screens.available);
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-4 py-4">

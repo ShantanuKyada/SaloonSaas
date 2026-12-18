@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto';
+import { NOTIFICATION_EVENT_TYPES } from '@salon/shared';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withSystem } from '../src/db/tenant.js';
 import { ConsoleProvider, ProviderError } from '../src/integrations/notifications/providers.js';
@@ -158,7 +159,7 @@ describe('notification failures never break the business', () => {
 describe('templates', () => {
   it('previews with sample data and rejects unknown placeholders', async () => {
     const list = await owner.get('/notification-templates');
-    expect(list.body.data.length).toBe(27); // 9 events × 3 channels
+    expect(list.body.data.length).toBe(NOTIFICATION_EVENT_TYPES.length * 3); // every event on every channel
     const wa = list.body.data.find((x: { eventType: string; channel: string }) => x.eventType === 'appointment_confirmation' && x.channel === 'whatsapp');
     const bad = await owner.put(`/notification-templates/${wa.id}`).send({ body: 'Hi {{customerName}} {{creditCardNumber}}', isActive: true });
     expect(bad.status).toBe(400);

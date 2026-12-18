@@ -3,6 +3,7 @@ import {
   NOTIFICATION_EVENT_LABELS,
   notificationListQuery,
   renderTemplate,
+  SAMPLE_TEMPLATE_VALUES,
   segmentFilterSchema,
   TEMPLATE_VARIABLES,
   templateUpdateSchema,
@@ -22,16 +23,23 @@ import { localDateConditions } from '../../core/sql.js';
 import { loadSettings } from '../../core/validation.js';
 import { canSeeContact, customerSearchCondition } from '../customers/service.js';
 import { cancelCampaign, countRecipients, launchCampaign } from './campaigns.js';
+import { explainMetaError } from '../../integrations/whatsapp/meta.js';
 import { applyDeliveryStatus } from './dispatcher.js';
 import { availableChannels } from './outbox.js';
+import { ensureDefaultTemplates } from './templates.js';
+import { applyTemplateStatusUpdate, loadWhatsAppConnectionById, syncWhatsAppTemplatesSoon, whatsappTemplateStates } from './whatsapp.js';
 
 // ───────────── Templates ─────────────
 const templates = createRouter('/notification-templates', 'Notifications');
 
 templates.get('/', { summary: 'Message templates for every event and channel', permissions: ['notifications.view', 'notifications.manage'] }, async ({ tx, auth }) =>
   tx(async (t) => {
+    await ensureDefaultTemplates(t, requireOrgId(auth));
     const rows = await t.selectFrom('notificationTemplates').selectAll().where('organizationId', '=', requireOrgId(auth)).orderBy('eventType').orderBy('channel').execute();
+    const whatsapp = await whatsappTemplateStates(t, requireOrgId(auth));
     return rows.map((r) => ({
+      /** WhatsApp only: whether WhatsApp approved this wording (it is submitted automatically). */
+      whatsappApproval: r.channel === 'whatsapp' ? (whatsapp.get(r.eventType) ?? null) : null,
       id: r.id,
       eventType: r.eventType,
       eventLabel: NOTIFICATION_EVENT_LABELS[r.eventType as NotificationEventType] ?? r.eventType,
@@ -46,11 +54,6 @@ templates.get('/', { summary: 'Message templates for every event and channel', p
   }),
 );
 
-const SAMPLE: Record<string, string> = {
-  customerName: 'Meera', salonName: 'Glow Salon', branchName: 'Rajkot', services: 'Hair Spa', date: 'Sat, 15 October', time: '5:00 PM', staff: 'Rahul',
-  bookingNumber: 'BK261015-001', branchPhone: '+91 98765 43210', manageLink: 'https://example.com/b/abc', amount: '₹4,500', receiptNumber: 'RCT-RJT-2627-00012',
-  method: 'UPI', balance: '₹0', message: 'Enjoy 10% off this week.', daysSinceLastVisit: '60',
-};
 
 function checkPlaceholders(eventType: NotificationEventType, ...texts: Array<string | null | undefined>): string[] {
   const allowed = new Set(TEMPLATE_VARIABLES[eventType]);
@@ -59,8 +62,8 @@ function checkPlaceholders(eventType: NotificationEventType, ...texts: Array<str
   return [...unknown];
 }
 
-templates.put('/:id', { summary: 'Edit a message template', permissions: ['notifications.manage'], body: templateUpdateSchema }, async ({ tx, auth, params, body }) =>
-  tx(async (t) => {
+templates.put('/:id', { summary: 'Edit a message template (new WhatsApp wording is sent for approval automatically)', permissions: ['notifications.manage'], body: templateUpdateSchema }, async ({ tx, auth, params, body }) => {
+  const saved = await tx(async (t) => {
     const orgId = requireOrgId(auth);
     const before = await t.selectFrom('notificationTemplates').selectAll().where('organizationId', '=', orgId).where('id', '=', params.id!).executeTakeFirst();
     if (!before) throw notFound('Template');
@@ -71,12 +74,15 @@ templates.put('/:id', { summary: 'Edit a message template', permissions: ['notif
     const after = await t.updateTable('notificationTemplates').set({ subject: body.subject, body: body.body, isActive: body.isActive, providerTemplateName: body.providerTemplateName }).where('id', '=', before.id).returningAll().executeTakeFirstOrThrow();
     await audit(t, auth, { action: 'template.updated', entityType: 'notification_template', entityId: before.id, summary: `Template "${before.name}" (${before.channel}) updated`, before, after });
     return after;
-  }),
-);
+  });
+  // Saved: send the new wording to WhatsApp for approval (the earlier approved wording keeps being used meanwhile).
+  if (saved.channel === 'whatsapp') syncWhatsAppTemplatesSoon(saved.organizationId);
+  return saved;
+});
 
 templates.post('/preview', { summary: 'Preview a template with sample data', permissions: ['notifications.manage'], body: z.object({ eventType: z.string(), body: z.string().max(4000), subject: z.string().max(200).nullish() }), status: 200 }, async ({ body }) => ({
-  body: renderTemplate(body.body, SAMPLE),
-  subject: body.subject ? renderTemplate(body.subject, SAMPLE) : null,
+  body: renderTemplate(body.body, SAMPLE_TEMPLATE_VALUES),
+  subject: body.subject ? renderTemplate(body.subject, SAMPLE_TEMPLATE_VALUES) : null,
   unknownPlaceholders: checkPlaceholders(body.eventType as NotificationEventType, body.body, body.subject),
 }));
 
@@ -102,7 +108,7 @@ logs.get('/', { summary: 'Delivery log (sent, delivered, read, failed)', permiss
     if (query.search) base = base.where(customerSearchCondition(query.search));
     const { n } = await base.select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow();
     const rows = await base
-      .select(['n.id', 'n.createdAt', 'n.eventType', 'n.category', 'n.channel', 'n.recipient', 'n.customerId', 'c.fullName as customerName', 'n.status', 'n.statusReason', 'n.attempts', 'n.scheduledFor', 'n.sentAt', 'n.deliveredAt', 'n.readAt', 'n.lastError', 'n.body'])
+      .select(['n.id', 'n.createdAt', 'n.eventType', 'n.category', 'n.channel', 'n.recipient', 'n.customerId', 'c.fullName as customerName', 'n.status', 'n.statusReason', 'n.attempts', 'n.scheduledFor', 'n.sentAt', 'n.deliveredAt', 'n.readAt', 'n.lastError', 'n.provider', 'n.body'])
       .orderBy('n.createdAt', 'desc')
       .limit(query.pageSize)
       .offset((query.page - 1) * query.pageSize)
@@ -124,6 +130,7 @@ logs.get('/', { summary: 'Delivery log (sent, delivered, read, failed)', permiss
       deliveredAt: r.deliveredAt?.toISOString() ?? null,
       readAt: r.readAt?.toISOString() ?? null,
       lastError: r.lastError,
+      provider: r.provider,
       body: r.body,
     }));
     return paged(items, n, query.page, query.pageSize);
@@ -232,25 +239,69 @@ webhooks.get('/whatsapp', { summary: 'WhatsApp webhook verification handshake', 
 });
 
 webhooks.post('/whatsapp', { summary: 'WhatsApp delivery receipts (sent, delivered, read, failed)', auth: 'public', status: 200 }, async ({ req }) => {
-  const secret = env.WHATSAPP_APP_SECRET;
+  if (!validSignature(req, env.WHATSAPP_APP_SECRET)) throw new AppError(401, 'UNAUTHENTICATED', 'Invalid signature.');
+  return processWhatsAppWebhook(req.body as WhatsAppWebhook);
+});
+
+// One address per salon's WhatsApp connection: each salon's Meta app signs with its own App secret, and the salon types
+// the connection's verify token into Meta. Nothing about one salon can be changed through another salon's address.
+webhooks.get('/whatsapp/:connectionId', { summary: 'WhatsApp webhook verification handshake for one salon', auth: 'public', status: 200 }, async ({ req, res, params }) => {
+  const conn = await loadWhatsAppConnectionById(params.connectionId!).catch(() => null);
+  const token = String(req.query['hub.verify_token'] ?? '');
+  if (req.query['hub.mode'] === 'subscribe' && conn?.webhookSecret && safeEqual(token, conn.webhookSecret)) {
+    res.status(200).type('text/plain').send(String(req.query['hub.challenge'] ?? ''));
+    return undefined;
+  }
+  throw new AppError(403, 'FORBIDDEN', 'Verification failed.');
+});
+
+webhooks.post('/whatsapp/:connectionId', { summary: 'WhatsApp delivery receipts and approval updates for one salon', auth: 'public', status: 200 }, async ({ req, params }) => {
+  const conn = await loadWhatsAppConnectionById(params.connectionId!).catch(() => null);
+  if (!conn || !validSignature(req, conn.appSecret)) throw new AppError(401, 'UNAUTHENTICATED', 'Invalid signature.');
+  return processWhatsAppWebhook(req.body as WhatsAppWebhook, conn.organizationId);
+});
+
+function validSignature(req: { get(name: string): string | undefined }, secret: string | null | undefined): boolean {
   const raw = (req as unknown as { rawBody?: Buffer }).rawBody;
   const signature = req.get('x-hub-signature-256') ?? '';
-  if (!secret || !raw || !safeEqual(signature, `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`)) {
-    throw new AppError(401, 'UNAUTHENTICATED', 'Invalid signature.');
-  }
-  const payload = req.body as { entry?: Array<{ changes?: Array<{ value?: { statuses?: Array<{ id: string; status: string; timestamp?: string; errors?: Array<{ title?: string; message?: string }> }> } }> }> };
+  return !!secret && !!raw && safeEqual(signature, `sha256=${createHmac('sha256', secret).update(raw).digest('hex')}`);
+}
+
+interface WhatsAppWebhook {
+  entry?: Array<{
+    id?: string;
+    changes?: Array<{
+      field?: string;
+      value?: {
+        statuses?: Array<{ id: string; status: string; timestamp?: string; errors?: Array<{ code?: number; title?: string; message?: string; error_data?: { details?: string } }> }>;
+        event?: string;
+        message_template_name?: string;
+        message_template_language?: string;
+        reason?: string | null;
+      };
+    }>;
+  }>;
+}
+
+async function processWhatsAppWebhook(payload: WhatsAppWebhook, orgId?: string): Promise<{ received: true; applied: number }> {
   let applied = 0;
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
-      for (const s of change.value?.statuses ?? []) {
+      const value = change.value;
+      for (const s of value?.statuses ?? []) {
         if (!['sent', 'delivered', 'read', 'failed'].includes(s.status)) continue;
-        const ok = await applyDeliveryStatus({ provider: 'meta_cloud', providerMessageId: s.id, status: s.status as 'sent' | 'delivered' | 'read' | 'failed', at: s.timestamp ? new Date(Number(s.timestamp) * 1000) : new Date(), error: s.errors?.[0]?.title ?? s.errors?.[0]?.message });
+        const e = s.errors?.[0];
+        const error = e ? (e.code ? explainMetaError(e.code, null, [e.title, e.message, e.error_data?.details].filter(Boolean).join(' — ')).message : (e.title ?? e.message)) : undefined;
+        const ok = await applyDeliveryStatus({ provider: 'meta_cloud', providerMessageId: s.id, status: s.status as 'sent' | 'delivered' | 'read' | 'failed', at: s.timestamp ? new Date(Number(s.timestamp) * 1000) : new Date(), error, orgId });
         if (ok) applied += 1;
+      }
+      if (change.field === 'message_template_status_update' && entry.id && value?.event && value.message_template_name) {
+        applied += await applyTemplateStatusUpdate({ wabaId: entry.id, name: value.message_template_name, language: value.message_template_language ?? null, event: value.event, reason: value.reason ?? null, orgId });
       }
     }
   }
   return { received: true, applied };
-});
+}
 
 export const templateRoutes = templates;
 export const notificationRoutes = logs;

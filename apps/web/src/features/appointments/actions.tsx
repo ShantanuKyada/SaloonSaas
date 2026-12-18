@@ -76,6 +76,13 @@ export function useAppointmentActions(timezone: string) {
     },
   });
 
+  // "Send confirmation again" / "Send reminder now": the same messages the system sends by itself, on request.
+  const message = useMutation({
+    mutationFn: ({ appointment, kind }: { appointment: AppointmentDto; kind: 'confirmation' | 'reminder' }) => api.post<{ queued: number }>(`/appointments/${appointment.id}/message`, { kind }),
+    onSuccess: (_d, vars) => toast.success(vars.kind === 'confirmation' ? 'Confirmation queued' : 'Reminder queued', { description: 'It goes out by WhatsApp or email, depending on what the customer has agreed to.' }),
+    onError: toastError,
+  });
+
   const restore = (a: AppointmentDto) => status.mutate({ appointment: a, status: 'scheduled', notify: false });
   const set = (appointment: AppointmentDto, to: AppointmentStatus) => status.mutate({ appointment, status: to });
 
@@ -98,6 +105,8 @@ export function useAppointmentActions(timezone: string) {
     cancel: (a: AppointmentDto) => setCancelling(a),
     reschedule: (a: AppointmentDto) => setRescheduling(a),
     bill: (a: AppointmentDto) => navigate(`/billing/new?appointmentId=${a.id}`),
+    sendConfirmation: (a: AppointmentDto) => message.mutate({ appointment: a, kind: 'confirmation' }),
+    sendReminder: (a: AppointmentDto) => message.mutate({ appointment: a, kind: 'reminder' }),
   };
 }
 
@@ -127,6 +136,9 @@ export function nextActions(a: AppointmentDto, can: (p: 'appointments.status' | 
       break;
   }
   if (['scheduled', 'confirmed', 'checked_in'].includes(a.status) && can('appointments.update')) out.push({ key: 'move', label: 'Reschedule', run: () => actions.reschedule(a) });
+  if (['scheduled', 'confirmed', 'checked_in'].includes(a.status) && can('appointments.update')) {
+    out.push({ key: 'resend', label: 'Send confirmation again', run: () => actions.sendConfirmation(a) }, { key: 'remind', label: 'Send reminder now', run: () => actions.sendReminder(a) });
+  }
   if (['scheduled', 'confirmed', 'checked_in', 'waiting'].includes(a.status) && can('appointments.cancel')) {
     out.push({ key: 'cancel', label: 'Cancel appointment', run: () => actions.cancel(a), tone: 'danger' });
     if (a.status !== 'waiting' && a.status !== 'checked_in') out.push({ key: 'noshow', label: 'Mark as no-show', run: () => actions.noShow(a), tone: 'danger' });

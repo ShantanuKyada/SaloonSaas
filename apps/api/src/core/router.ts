@@ -1,9 +1,10 @@
-import type { Permission, PageMeta } from '@salon/shared';
+import { screenForApiBase, type Permission, type PageMeta } from '@salon/shared';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { z, type ZodType } from 'zod';
 import { withTenant, type Tx } from '../db/tenant.js';
 import { authenticateBearer, systemContext, type AuthContext } from './auth-context.js';
 import { AppError, validationError } from './errors.js';
+import { isScreenLive } from './releases.js';
 
 // A thin layer over Express that gives every endpoint the same shape:
 // authenticate → check permissions → validate params/query/body → run handler in a tenant transaction →
@@ -86,6 +87,8 @@ function requestMeta(req: Request) {
 
 export function createRouter(basePath: string, tag: string) {
   const router = Router();
+  // The screen these endpoints belong to alone, if any: while that screen is in development only developers may call them.
+  const screen = screenForApiBase(basePath);
 
   function register<B extends ZodType | undefined, Q extends ZodType | undefined>(
     method: RouteSpec['method'],
@@ -119,7 +122,7 @@ export function createRouter(basePath: string, tag: string) {
       if (auth === 'public') {
         ctxAuth = { ...systemContext(null, meta.requestId), ip: meta.ip, userAgent: meta.userAgent };
       } else {
-        ctxAuth = await authenticateBearer(req.get('authorization'), meta);
+        ctxAuth = await authenticateBearer(req.get('authorization'), meta, req.get('x-acting-organization'));
         if (auth === 'org' && !ctxAuth.orgId) {
           throw new AppError(403, 'FORBIDDEN', 'This screen is only available inside a salon account.');
         }
@@ -128,6 +131,9 @@ export function createRouter(basePath: string, tag: string) {
         }
         if (ctxAuth.mfaSetupRequired && !options.allowUnenrolled) {
           throw new AppError(403, 'MFA_SETUP_REQUIRED', 'Your salon requires two-step sign-in. Set it up to continue.');
+        }
+        if (screen && !ctxAuth.isPlatformAdmin && !(await isScreenLive(screen))) {
+          throw new AppError(403, 'SCREEN_NOT_RELEASED', 'This part of SalonOS is not available yet. It is still being finished.');
         }
         if (permissions.length && !permissions.some((p) => ctxAuth.permissions.has(p))) {
           throw new AppError(403, 'FORBIDDEN', "You don't have permission to do this. Ask your manager or salon owner for access.");
@@ -148,7 +154,8 @@ export function createRouter(basePath: string, tag: string) {
         query = parsed.data;
       }
 
-      const scope = { orgId: ctxAuth.orgId, platform: auth === 'platform' || ctxAuth.isPlatformAdmin, userId: ctxAuth.userId || null };
+      // A developer working inside a salon is held to row-level security like the owner; otherwise platform administrators see across salons.
+      const scope = { orgId: ctxAuth.orgId, platform: auth === 'platform' || (ctxAuth.isPlatformAdmin && !ctxAuth.actingOrgId), userId: ctxAuth.userId || null };
       const result = await handler({
         req,
         res,

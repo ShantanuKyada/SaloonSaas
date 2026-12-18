@@ -1,14 +1,17 @@
-import { createOrganizationSchema } from '@salon/shared';
+import { createOrganizationSchema, type ScreenRelease, type ScreenStatus } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { toastError } from '@/app/providers';
 import { Button } from '@/components/ui/button';
-import { Badge, Card, EmptyState, ErrorState, InlineNotice, PageHeader, Skeleton, StatCard, type Tone } from '@/components/ui/display';
+import { Badge, Card, CardHeader, EmptyState, ErrorState, InlineNotice, PageHeader, Skeleton, StatCard, TabPanel, Tabs, type Tone } from '@/components/ui/display';
 import { Field, FormError, Input, SearchInput, Select, Switch } from '@/components/ui/form';
-import { Drawer } from '@/components/ui/overlay';
+import { Drawer, useConfirm } from '@/components/ui/overlay';
 import { DataTable, type Column } from '@/components/ui/table';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { friendlyError } from '@/lib/errors';
 import { fmtDateTime } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
@@ -25,6 +28,30 @@ const SUB_LABEL: Record<string, string> = { trialing: 'In trial', active: 'Paid 
 
 /** The platform operator’s home: every salon on the system, trial and plan status, and onboarding of new ones. */
 export function Component() {
+  const [tab, setTab] = useState('salons');
+  return (
+    <Tabs value={tab} onValueChange={setTab} tabs={[{ value: 'salons', label: 'Salons' }, { value: 'screens', label: 'Screen releases' }]}>
+      <TabPanel value="salons"><SalonsPanel /></TabPanel>
+      <TabPanel value="screens"><ReleasesPanel /></TabPanel>
+    </Tabs>
+  );
+}
+
+/** Opens a salon so the developer can work inside it, then lands on that salon's home screen. */
+function useOpenSalon() {
+  const { openSalon } = useAuth();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await openSalon(id);
+      navigate('/', { replace: true });
+    },
+    onError: toastError,
+  });
+}
+
+function SalonsPanel() {
+  const open = useOpenSalon();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
@@ -42,10 +69,20 @@ export function Component() {
     { key: 'customers', header: 'Customers', align: 'right', hideBelow: 'lg', cell: (r) => r.customerCount.toLocaleString('en-IN') },
     { key: 'active', header: 'Last booking', hideBelow: 'lg', cell: (r) => (r.lastActivityAt ? fmtDateTime(r.lastActivityAt, 'Asia/Kolkata') : <span className="text-muted">Never</span>) },
     { key: 'setup', header: 'Setup', hideBelow: 'lg', cell: (r) => (r.onboardingCompletedAt ? <Badge tone="success">Complete</Badge> : <Badge tone="warning">In progress</Badge>) },
+    {
+      key: 'open', header: 'Work inside', srOnlyHeader: true, align: 'right', mobile: 'hide',
+      cell: (r) => (
+        <span onClick={(e) => e.stopPropagation()}>
+          <Button size="sm" variant="outline" icon={<Wrench className="size-4" />} loading={open.isPending && open.variables === r.id} onClick={() => open.mutate(r.id)}>
+            <span aria-hidden>Open</span><span className="sr-only">Open {r.name} as a developer</span>
+          </Button>
+        </span>
+      ),
+    },
   ];
   return (
     <div className="space-y-5">
-      <PageHeader title="Platform" description="All salons on the system." actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
+      <PageHeader title="Platform" description="All salons on the system. Open one to work inside it as a developer." actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Add a salon</Button>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <StatCard label="Active salons" value={o?.activeOrganizations ?? '…'} loading={overview.isLoading} />
         <StatCard label="Suspended" value={o?.suspendedOrganizations ?? '…'} loading={overview.isLoading} tone={o?.suspendedOrganizations ? 'warning' : 'neutral'} />
@@ -118,6 +155,7 @@ function CreateOrg({ onClose }: { onClose: () => void }) {
 
 function OrgDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const client = useQueryClient();
+  const open = useOpenSalon();
   const q = useQuery({ queryKey: ['platform', 'org', id], queryFn: () => api.get<OrgDetail>(`/platform/organizations/${id}`) });
   const update = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.patch(`/platform/organizations/${id}`, body),
@@ -131,6 +169,7 @@ function OrgDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} compact />}
       {d && (
         <div className="space-y-5">
+          <Button icon={<Wrench className="size-4" />} loading={open.isPending} onClick={() => open.mutate(id)}>Open {d.name} as a developer</Button>
           {d.status === 'suspended' && <InlineNotice tone="danger" title="This salon is suspended">Nobody from this salon can sign in until it is reactivated.</InlineNotice>}
           <Switch checked={d.status === 'active'} onCheckedChange={(on) => update.mutate({ status: on ? 'active' : 'suspended' })} label="Salon is active" description="Switch off to suspend: all logins are blocked, data is kept." />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -143,5 +182,69 @@ function OrgDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
     </Drawer>
+  );
+}
+
+// ───────────── Screen releases ─────────────
+/**
+ * The developer's release switch. A screen that is off is "in development": only developers can open it, the menu hides it
+ * from everyone else and, where the screen has endpoints of its own, the API refuses them too. Switching it on delivers it.
+ */
+function ReleasesPanel() {
+  const client = useQueryClient();
+  const confirm = useConfirm();
+  const q = useQuery({ queryKey: ['platform', 'screens'], queryFn: () => api.get<ScreenRelease[]>('/platform/screens') });
+  const save = useMutation({
+    mutationFn: (v: { screen: ScreenRelease; status: ScreenStatus }) => api.put(`/platform/screens/${v.screen.key}`, { status: v.status, note: null }),
+    onSuccess: (_d, v) => {
+      void client.invalidateQueries({ queryKey: ['platform', 'screens'] });
+      toast.success(v.status === 'live' ? `${v.screen.label} is live for everyone` : `${v.screen.label} is back in development`);
+    },
+    onError: toastError,
+  });
+
+  async function change(screen: ScreenRelease, live: boolean) {
+    const ok = live
+      ? await confirm({ title: `Release “${screen.label}” to everyone?`, body: 'Every salon whose roles allow this screen will see it straight away.', confirmLabel: 'Make it live', cancelLabel: 'Not yet' })
+      : await confirm({
+          title: `Take “${screen.label}” back into development?`,
+          body: `Owners and staff in every salon stop seeing it straight away${screen.apiEnforced ? ', and the data behind it stops answering for them' : ''}. You keep full access.`,
+          confirmLabel: 'Take it back',
+          cancelLabel: 'Keep it live',
+          tone: 'danger',
+        });
+    if (ok) save.mutate({ screen, status: live ? 'live' : 'development' });
+  }
+
+  if (q.isLoading) return <Skeleton className="h-96" />;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  const screens = q.data ?? [];
+  const groups = [...new Set(screens.map((s) => s.group))];
+  const liveCount = screens.filter((s) => s.status === 'live').length;
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Screen releases" description="Decide which screens salons can use. Developers always see every screen." />
+      <InlineNotice tone="info" title={`${liveCount} live · ${screens.length - liveCount} in development`}>
+        Switch a screen <strong>on</strong> to deliver it to every salon. Leave it <strong>off</strong> while you are still building or testing it: only developers can open it, from inside any salon.
+      </InlineNotice>
+      {groups.map((group) => (
+        <Card key={group}>
+          <CardHeader title={group} />
+          <ul className="divide-y divide-line">
+            {screens.filter((s) => s.group === group).map((s) => (
+              <li key={s.key} className="py-3 first:pt-0 last:pb-0">
+                <Switch
+                  checked={s.status === 'live'}
+                  disabled={save.isPending}
+                  onCheckedChange={(on) => void change(s, on)}
+                  label={<span className="flex flex-wrap items-center gap-2">{s.label}<Badge tone={s.status === 'live' ? 'success' : 'warning'}>{s.status === 'live' ? 'Live' : 'In development'}</Badge></span>}
+                  description={`${s.description}${s.apiEnforced ? ' Its data is also blocked for salons while in development.' : ''}${s.note ? ` Note: ${s.note}` : ''}`}
+                />
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ))}
+    </div>
   );
 }

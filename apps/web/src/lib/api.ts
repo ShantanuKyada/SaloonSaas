@@ -38,8 +38,28 @@ export const onSessionLost = (fn: () => void) => {
   return () => listeners.delete(fn);
 };
 
+// A developer (platform administrator) can work inside a salon: the salon's id travels with every request in this header.
+// It lives in sessionStorage, so closing the tab ends it, and the server ignores it for anyone who is not a developer.
+const ACTING_KEY = 'salonos:acting-salon';
+let actingOrganization: string | null = null;
+try {
+  actingOrganization = sessionStorage.getItem(ACTING_KEY);
+} catch {
+  /* storage unavailable: no salon is remembered */
+}
+export const getActingOrganization = () => actingOrganization;
+export function setActingOrganization(id: string | null): void {
+  actingOrganization = id;
+  try {
+    if (id) sessionStorage.setItem(ACTING_KEY, id);
+    else sessionStorage.removeItem(ACTING_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 const staleListeners = new Set<() => void>();
-/** Called when the server shows the signed-in user's situation changed under them (two-step sign-in became required). */
+/** Called when the server shows the signed-in user's situation changed under them (two-step sign-in became required, a screen was withdrawn). */
 export const onUserStale = (fn: () => void) => {
   staleListeners.add(fn);
   return () => staleListeners.delete(fn);
@@ -58,7 +78,10 @@ export const setRefreshHandler = (fn: (r: RefreshResult) => void) => {
 export async function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': 'salonos' } });
+      const headers: Record<string, string> = { 'X-Requested-With': 'salonos' };
+      // The refreshed session must describe the same salon a developer is working inside.
+      if (actingOrganization) headers['X-Acting-Organization'] = actingOrganization;
+      const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers });
       if (!res.ok) return false;
       const json = (await res.json()) as { data: RefreshResult };
       accessToken = json.data.accessToken;
@@ -101,6 +124,7 @@ async function send(method: string, path: string, opts: RequestOptions): Promise
   const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'salonos' };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+  if (actingOrganization) headers['X-Acting-Organization'] = actingOrganization;
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   try {
     return await fetch(`${BASE}${path}${toQuery(opts.query)}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), credentials: 'include', signal: opts.signal });
@@ -128,7 +152,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   }
   if (!res.ok || json.success === false) {
     // An owner switched the policy on while this person was working: reload who they are so the app moves them to the set-up screen.
-    if (json.errorCode === 'MFA_SETUP_REQUIRED') staleListeners.forEach((fn) => fn());
+    // Likewise when a screen was taken back into development while someone had the app open.
+    if (json.errorCode === 'MFA_SETUP_REQUIRED' || json.errorCode === 'SCREEN_NOT_RELEASED') staleListeners.forEach((fn) => fn());
     throw new ApiError(res.status, (json.errorCode as ErrorCode) ?? 'INTERNAL_ERROR', json.message ?? 'Something went wrong. Please try again.', json.details ?? {}, json.requestId);
   }
   return { data: json.data as T, meta: json.meta };

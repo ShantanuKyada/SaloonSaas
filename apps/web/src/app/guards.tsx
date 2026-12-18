@@ -1,9 +1,10 @@
-import type { Permission } from '@salon/shared';
-import { Lock } from 'lucide-react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router';
+import { screenDef, type Permission, type ScreenKey } from '@salon/shared';
+import { Hammer, Lock } from 'lucide-react';
+import { Link, Navigate, Outlet, useLocation, useMatches } from 'react-router';
 import { Spinner } from '@/components/ui/display';
 import { ButtonLink } from '@/components/ui/button';
-import { homePath, useAuth, useCan, useUser } from '@/lib/auth';
+import { visibleNav } from '@/components/layout/nav';
+import { homePath, useAuth, useCan, useScreens, useUser } from '@/lib/auth';
 
 /** Everything behind sign-in. Remembers where the person was going so sign-in can take them back. */
 export function RequireAuth() {
@@ -34,8 +35,37 @@ export function Forbidden() {
 export function RequirePermission({ any }: { any: Permission[] }) {
   const can = useCan();
   const user = useUser();
-  if (user.isPlatformAdmin) return <Forbidden />;
+  // A developer outside any salon has no salon screens; inside one they are held to the owner's permissions like anyone.
+  if (user.isPlatformAdmin && !user.actingAs) return <Forbidden />;
   return can(any) ? <Outlet /> : <Forbidden />;
+}
+
+/** What everyone but a developer sees at the address of a screen that is still being finished. */
+export function NotReleased({ screen }: { screen: ScreenKey }) {
+  const can = useCan();
+  const screens = useScreens();
+  const label = screenDef(screen)?.label ?? 'This screen';
+  const first = visibleNav(can, screens.available)[0]?.items[0];
+  return (
+    <div className="mx-auto max-w-md py-16 text-center">
+      <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-surface-2 text-muted"><Hammer className="size-6" aria-hidden /></span>
+      <h1 className="text-xl font-semibold">{label} is not ready yet</h1>
+      <p className="mt-2 text-muted">We are still finishing this part of SalonOS. You will find it here as soon as it is released.</p>
+      {first && <div className="mt-6"><ButtonLink to={first.to}>Go to {first.label}</ButtonLink></div>}
+    </div>
+  );
+}
+
+/**
+ * Renders the screen, unless it is still in development and the person is not a developer. The screen a route belongs to
+ * is named in the route's `handle.screen` (see router.tsx); the API refuses the matching endpoints too.
+ */
+export function ScreenGate() {
+  const matches = useMatches() as Array<{ handle?: { screen?: ScreenKey } }>;
+  const screens = useScreens();
+  const screen = [...matches].reverse().find((m) => m.handle?.screen)?.handle?.screen;
+  if (screen && !screens.available(screen)) return <NotReleased screen={screen} />;
+  return <Outlet />;
 }
 
 export function RequirePlatformAdmin() {

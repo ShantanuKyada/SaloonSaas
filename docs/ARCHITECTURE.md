@@ -102,6 +102,14 @@ logic; services never touch `req`/`res`.
   route that is not flagged `allowUnenrolled` (the account and security routes). One check in one place, so a new route
   cannot forget it. Secrets are AES-GCM encrypted; recovery codes are Argon2id hashes in `user_recovery_codes`
   (migration 0009). See SECURITY.md §2.
+* **Developer mode and screen releases.** The platform administrator is the developer. `getPrincipal(userId, actingOrgId)`
+  returns, for a platform administrator who names a salon in `X-Acting-Organization`, that salon's context with the owner's
+  permissions and the developer's own identity (so audit entries name them); `core/router.ts` then runs the request under
+  row-level security rather than the platform bypass. `screen_releases` (migration 0010, platform-wide, no tenant column)
+  holds the developer's live / in-development choice per screen; the catalogue of screens lives in
+  `packages/shared/src/screens.ts` and is shared by the menu, the route guard (`handle.screen`) and the API. The session
+  carries `developer`, `actingAs` and `developmentScreens`; the router refuses the endpoints of API-enforced screens that
+  are in development (cached for 5 s per process). See DEVELOPER_GUIDE.md.
 * **RBAC:** permissions are fine-grained keys (`appointments.create`, `billing.void`, …). Each organization gets its
   own editable copies of the system roles (Owner, Branch Manager, Receptionist, Staff) and can add custom roles.
   The Owner role is locked to all permissions. Platform Super Admin is a separate, organization-less user type.

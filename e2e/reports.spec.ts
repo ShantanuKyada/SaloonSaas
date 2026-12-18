@@ -10,6 +10,8 @@ test.describe('Reports', () => {
     await page.getByRole('link', { name: /Daily revenue|Revenue/ }).first().click();
     await expect(page).toHaveURL(/\/reports\/revenue-daily/);
 
+    // The demo history ends where it was generated, so the current month can be empty: use a month that has bills.
+    await page.getByRole('button', { name: 'Last month' }).click();
     const table = page.getByRole('table');
     await expect(table.getByRole('columnheader').first()).toBeVisible();
     await expect(table.getByRole('cell', { name: 'Total', exact: true })).toBeVisible();

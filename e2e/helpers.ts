@@ -160,6 +160,7 @@ export const SALON_PASSWORD = 'E2eSalon#2026';
 
 export interface Salon {
   id: string;
+  name: string;
   code: string;
   branchId: string;
   ownerEmail: string;
@@ -175,14 +176,16 @@ export async function provisionSalon(request: APIRequestContext): Promise<Salon>
   const platform = await apiAs(request, USERS.platform);
   const code = `e2e-${Math.random().toString(36).slice(2, 8)}`;
   const ownerEmail = `owner-${code}@e2e.test`;
+  const name = `E2E Salon ${code}`;
   const created = await platform.post<{ organizationId: string; branchId: string }>('/platform/organizations', {
-    name: `E2E Salon ${code}`,
+    name,
     code,
     owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD },
     firstBranch: { name: 'E2E Branch', code: 'E2E', city: 'Rajkot' },
   });
   return {
     id: created.organizationId,
+    name,
     code,
     branchId: created.branchId,
     ownerEmail,
@@ -224,4 +227,14 @@ export async function retireStaff(api: Api, id: string): Promise<void> {
     calendarColor: s.calendarColor, calendarOrder: s.calendarOrder, isBookable: false, onlineBookable: false, commissionType: s.commissionType ?? 'none', commissionValue: s.commissionValue ?? 0, notes: s.notes,
     expertiseIds: (s.expertise as Array<{ id: string }>).map((e) => e.id),
   });
+}
+
+/** Signs in as the developer (platform administrator) and opens a salon to work inside it, landing on that salon's home screen. */
+export async function openSalonAsDeveloper(page: Page, salonName: string): Promise<void> {
+  await signInAs(page, USERS.platform, '/platform');
+  await page.getByRole('tab', { name: 'Salons' }).click();
+  await expect(page.getByRole('heading', { name: 'Platform' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search salons' }).fill(salonName);
+  await page.getByRole('button', { name: `Open ${salonName} as a developer` }).click();
+  await expect(page.getByText(`Developer mode: you are working inside ${salonName}`)).toBeVisible();
 }

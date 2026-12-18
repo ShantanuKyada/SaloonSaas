@@ -11,6 +11,7 @@ import { customerRoutes, segmentRoutes } from './customers/routes.js';
 import { customerPackageRoutes, offerRoutes, packageRoutes } from './offers/routes.js';
 import { dashboardRoutes } from './dashboards/routes.js';
 import { integrationRoutes } from './integrations/routes.js';
+import { automationRoutes } from './notifications/automations.js';
 import { campaignRoutes, notificationRoutes, templateRoutes, webhookRoutes } from './notifications/routes.js';
 import { organizationRoutes, platformRoutes } from './organizations/routes.js';
 import { publicBookingRoutes } from './public-booking/routes.js';
@@ -47,6 +48,7 @@ const modules: ModuleRouter[] = [
   packageRoutes,
   customerPackageRoutes,
   templateRoutes,
+  automationRoutes,
   notificationRoutes,
   campaignRoutes,
   webhookRoutes,

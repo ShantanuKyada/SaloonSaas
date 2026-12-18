@@ -19,7 +19,7 @@ const GUIDE: Record<OnboardingStep, { text: string; to: string; action: string; 
   staff: { text: 'Add your stylists and therapists so they can be booked.', to: '/staff', action: 'Add team members', count: (c) => `${c.staff} on the team` },
   expertise: { text: 'Choose who can do which service. Booking only offers people who are ticked.', to: '/staff/mapping', action: 'Assign services', count: (c) => `${c.mappings} assignments` },
   hours: { text: 'Set each person’s weekly hours, breaks and days off.', to: '/staff/schedule', action: 'Set working hours', count: (c) => `${c.shifts} shifts set` },
-  messaging: { text: 'Connect WhatsApp, email or SMS so customers get confirmations and reminders. You can do this later.', to: '/settings?tab=connections', action: 'Connect messaging', count: (c) => `${c.messaging} connected` },
+  messaging: { text: 'Connect WhatsApp, email or SMS so customers get confirmations and reminders. WhatsApp needs only its Phone number ID and access token from Meta; message approval is handled for you. You can do this later.', to: '/settings?tab=connections', action: 'Connect messaging', count: (c) => `${c.messaging} connected` },
   ready: { text: 'Everything above is optional to finish, but you are ready to take bookings as soon as services, team and hours exist.', to: '/appointments/calendar', action: 'Open the calendar' },
 };
 

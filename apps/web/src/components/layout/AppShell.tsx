@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, CalendarPlus, ChevronDown, ChevronRight, DoorOpen, Home, Keyboard, KeyRound, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
+import { Building2, CalendarPlus, ChevronDown, ChevronRight, DoorOpen, Home, Keyboard, KeyRound, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, Wrench, X, CalendarDays } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useMatches, useNavigate } from 'react-router';
 import { Button, ButtonLink, IconButton } from '@/components/ui/button';
 import { Avatar, InlineNotice, Spinner } from '@/components/ui/display';
 import { Menu } from '@/components/ui/overlay';
+import { ScreenGate } from '@/app/guards';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
 import { useAuth, useCan, useUser } from '@/lib/auth';
@@ -52,7 +53,7 @@ function BranchSelector() {
     <Menu
       trigger={
         <Button variant="outline" size="sm" icon={<Building2 className="size-4" />}>
-          <span className="max-w-32 truncate">{selection === 'all' ? 'All branches' : branch.name}</span>
+          <span className="max-w-20 truncate md:max-w-32">{selection === 'all' ? 'All branches' : branch.name}</span>
           <span className="sr-only">, choose branch</span>
           <ChevronDown className="size-4" />
         </Button>
@@ -92,7 +93,7 @@ function ShortcutsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
 
 function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void; onSearch: () => void; onShortcuts: () => void }) {
   const user = useUser();
-  const { logout } = useAuth();
+  const { logout, leaveSalon } = useAuth();
   const can = useCan();
   const quick = useQuickActions();
   const navigate = useNavigate();
@@ -136,6 +137,12 @@ function Topbar({ onOpenMenu, onSearch, onShortcuts }: { onOpenMenu: () => void;
       )}
       {newItems.some((i) => !i.hidden) && (
         <Menu label="New…" trigger={<IconButton label="New…" variant="soft"><Plus className="size-5" /></IconButton>} items={newItems} />
+      )}
+      {user.actingAs && (
+        // Only on wider screens: on a phone the top bar has no room, and the developer notice on the page has "Back to platform".
+        <Button size="sm" variant="soft" className="max-md:hidden" icon={<Wrench className="size-4" />} onClick={() => void leaveSalon().then(() => navigate('/platform'))}>
+          Leave {user.actingAs.name}
+        </Button>
       )}
       <BranchSelector />
       <Menu
@@ -226,6 +233,25 @@ function OnboardingBanner() {
   );
 }
 
+/** A developer working inside a salon is told so, on every screen, and that their work is recorded under their name. */
+function DeveloperNotice() {
+  const user = useUser();
+  const { leaveSalon } = useAuth();
+  const navigate = useNavigate();
+  if (!user.actingAs) return null;
+  return (
+    <div className="mb-4">
+      <InlineNotice
+        tone="warning"
+        title={`Developer mode: you are working inside ${user.actingAs.name}`}
+        action={<Button size="sm" variant="outline" onClick={() => void leaveSalon().then(() => navigate('/platform'))}>Back to platform</Button>}
+      >
+        You can open every screen, including ones still in development. Whatever you change here is real data for this salon and is recorded under your name.
+      </InlineNotice>
+    </div>
+  );
+}
+
 function Shell() {
   const can = useCan();
   const quick = useQuickActions();
@@ -253,9 +279,10 @@ function Shell() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onOpenMenu={() => setMenuOpen(true)} onSearch={() => setSearchOpen(true)} onShortcuts={() => setShortcuts(true)} />
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-3 py-4 pb-24 outline-none md:px-6 md:py-6 lg:pb-8">
+          <DeveloperNotice />
           <OnboardingBanner />
           <Suspense fallback={<Spinner label="Loading…" />}>
-            <Outlet />
+            <ScreenGate />
           </Suspense>
         </main>
       </div>
@@ -279,9 +306,10 @@ export function AppShell() {
   const user = useUser();
   // Platform administrators have no salon, and anyone who still has to set up two-step sign-in can reach nothing but that
   // screen: both get the plain shell without branch/quick-action context.
-  if (user.isPlatformAdmin || user.twoFactor.setupRequired) {
+  // A developer who has opened a salon gets that salon's normal shell.
+  if ((user.isPlatformAdmin && !user.actingAs) || user.twoFactor.setupRequired) {
     return (
-      <BranchProvider>
+      <BranchProvider key="outside-salon">
         <QuickActionsProvider>
           <PlatformShell />
         </QuickActionsProvider>
@@ -289,7 +317,7 @@ export function AppShell() {
     );
   }
   return (
-    <BranchProvider>
+    <BranchProvider key={user.actingAs?.id ?? 'own-salon'}>
       <QuickActionsProvider>
         <Shell />
       </QuickActionsProvider>

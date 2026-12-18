@@ -44,7 +44,12 @@ const cookieOptions: CookieOptions = {
 };
 
 function meta(req: Request): ClientMeta {
-  return { ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null, requestId: (req as Request & { requestId: string }).requestId };
+  return {
+    ip: req.ip ?? null,
+    userAgent: req.get('user-agent') ?? null,
+    requestId: (req as Request & { requestId: string }).requestId,
+    actingOrganization: req.get('x-acting-organization') ?? null,
+  };
 }
 
 /**
@@ -104,7 +109,7 @@ r.post('/logout', { summary: 'Sign out this device', auth: 'public', status: 204
   return undefined;
 });
 
-r.get('/me', { summary: 'Current user, organization, branches and permissions', auth: 'any', allowUnenrolled: true }, async ({ auth }) => buildSession(auth.userId));
+r.get('/me', { summary: 'Current user, organization, branches and permissions', auth: 'any', allowUnenrolled: true }, async ({ auth }) => buildSession(auth.userId, auth.actingOrgId));
 
 r.post('/change-password', { summary: 'Change own password', auth: 'any', allowUnenrolled: true, body: changePasswordSchema, status: 204 }, async ({ auth, body }) => {
   await changePassword(auth, body.currentPassword, body.newPassword);

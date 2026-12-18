@@ -7,6 +7,7 @@ import { ACCESS_TOKEN_KEY, getPrincipal, invalidatePrincipal, systemContext, typ
 import { randomToken, sha256 } from '../../core/crypto.js';
 import { AppError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { developmentScreens } from '../../core/releases.js';
 import { metrics } from '../../core/metrics.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from '../../core/passwords.js';
 import { withSystem, withTenant, type Tx } from '../../db/tenant.js';
@@ -19,6 +20,8 @@ export interface ClientMeta {
   ip: string | null;
   userAgent: string | null;
   requestId: string;
+  /** The salon a developer is working inside, as sent by the browser (ignored for everyone else). */
+  actingOrganization?: string | null;
 }
 
 export async function issueAccessToken(userId: string, orgId: string | null): Promise<string> {
@@ -154,7 +157,7 @@ export async function login(
   if (result.mfa) return { response: await issueMfaToken(result.userId), refreshToken: null };
 
   invalidatePrincipal(result.userId);
-  const [accessToken, user] = await Promise.all([issueAccessToken(result.userId, result.orgId), buildSession(result.userId)]);
+  const [accessToken, user] = await Promise.all([issueAccessToken(result.userId, result.orgId), buildSession(result.userId, meta.actingOrganization)]);
   return { response: { accessToken, expiresIn: env.ACCESS_TOKEN_TTL_SECONDS, user }, refreshToken: result.refreshToken };
 }
 
@@ -207,7 +210,7 @@ export async function loginWithMfa(mfaToken: string, code: string, meta: ClientM
   if (!result.ok) rejectLogin(result.reason);
 
   invalidatePrincipal(result.userId);
-  const [accessToken, user] = await Promise.all([issueAccessToken(result.userId, result.orgId), buildSession(result.userId)]);
+  const [accessToken, user] = await Promise.all([issueAccessToken(result.userId, result.orgId), buildSession(result.userId, meta.actingOrganization)]);
   return { response: { accessToken, expiresIn: env.ACCESS_TOKEN_TTL_SECONDS, user }, refreshToken: result.refreshToken };
 }
 
@@ -249,7 +252,7 @@ export async function refresh(token: string, meta: ClientMeta): Promise<{ respon
     return { ok: true as const, userId: row.userId, orgId: row.organizationId, refreshToken: next.token };
   });
   if (!outcome.ok) throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
-  const [accessToken, user] = await Promise.all([issueAccessToken(outcome.userId, outcome.orgId), buildSession(outcome.userId)]);
+  const [accessToken, user] = await Promise.all([issueAccessToken(outcome.userId, outcome.orgId), buildSession(outcome.userId, meta.actingOrganization)]);
   return { response: { accessToken, expiresIn: env.ACCESS_TOKEN_TTL_SECONDS, user }, refreshToken: outcome.refreshToken };
 }
 
@@ -301,9 +304,11 @@ export async function changePassword(auth: AuthContext, currentPassword: string,
   });
 }
 
-export async function buildSession(userId: string): Promise<SessionUser> {
-  const principal = await getPrincipal(userId);
+export async function buildSession(userId: string, actingOrgId?: string | null): Promise<SessionUser> {
+  const principal = await getPrincipal(userId, actingOrgId);
   if (!principal) throw new AppError(401, 'ACCOUNT_DISABLED', 'This account is disabled.');
+  // Read before the transaction below so one request never holds two database connections at once.
+  const screensInDevelopment = await developmentScreens();
   return withSystem(async (tx) => {
     const user = await tx
       .selectFrom('users')
@@ -386,6 +391,9 @@ export async function buildSession(userId: string): Promise<SessionUser> {
       staffId: principal.staffId,
       mustChangePassword: user.mustChangePassword,
       twoFactor: await twoFactorState(tx, principal),
+      developer: principal.isPlatformAdmin,
+      actingAs: principal.actingOrgId && organization ? { id: organization.id, name: organization.name, code: organization.code } : null,
+      developmentScreens: screensInDevelopment,
       preferences,
     };
   });

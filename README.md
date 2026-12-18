@@ -37,6 +37,24 @@ npm run db:seed                 # demo salon "Glow Salon Group": two branches, a
 npm run dev                     # API :4000, worker, web http://localhost:5173
 ```
 
+### Database in Docker
+
+You do not have to install PostgreSQL: a development database runs in Docker (`docker-compose.dev.yml`, PostgreSQL 17,
+listening on `127.0.0.1:5433` only). It also helps when an installed PostgreSQL cannot be used, for example when the operating
+system refuses to load one of its extension files. Docker Desktop must be running.
+
+```bash
+# in .env: put a long random password in DEV_DB_SUPERUSER_PASSWORD, and use port 5433 in every database URL
+# (the superuser one as postgres://postgres:<that password>@localhost:5433/postgres); .env.example explains it
+npm run db:docker:up            # starts the database and waits until it is healthy
+npm run db:setup && npm run db:migrate && npm run db:seed
+npm run dev
+```
+
+`npm run db:docker:down` stops it; the data is kept in a Docker volume (`docker compose -f docker-compose.dev.yml down -v`
+deletes it too). The demo history is generated relative to the day you seed, so re-run `npm run db:reset && npm run db:seed`
+when dashboards and reports start to look empty.
+
 Sign in at <http://localhost:5173> with any of these (password `Welcome@2026`):
 
 | Role | Sign-in | Lands on |
@@ -45,7 +63,7 @@ Sign in at <http://localhost:5173> with any of these (password `Welcome@2026`):
 | Branch manager | `manager.rajkot@glow.test`, `manager.ahmedabad@glow.test` | Today at the salon |
 | Receptionist | `reception.rajkot@glow.test`, `reception.ahmedabad@glow.test` | Front desk |
 | Stylist | `rahul@glow.test`, `priya@glow.test` | My day (phone view) |
-| Platform admin | `admin@salonos.test` | Platform (all salons) |
+| Platform admin (VSCodesLabs, the developer; sees every screen, can open any salon) | `admin@salonos.test` | Platform (all salons) |
 
 Two-step sign-in is off for the demo accounts; try it under *Account security* (the account button, top right). If a demo
 account is ever locked out of it, `USER_EMAIL=owner@glow.test npm run user:reset-2fa -w @salon/api` switches it off.
@@ -95,6 +113,8 @@ docs             Architecture, decisions, ERD, security, deployment, backup, rea
 | Document | For |
 | --- | --- |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Owners, managers, receptionists and stylists: how to do the daily jobs |
+| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | Automatic WhatsApp, email and SMS messages: what you need to do on Meta's side and in SalonOS |
+| [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | For the developer (VSCodesLabs): work inside any salon, and test and release screens |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system is built and why |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Assumptions and trade-offs not obvious from the code |
 | [docs/ERD.md](docs/ERD.md) | Generated entity-relationship diagrams and where each integrity rule is enforced |

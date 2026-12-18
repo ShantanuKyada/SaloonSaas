@@ -83,8 +83,24 @@ public issue for a suspected vulnerability.
 * **Branch scoping.** Users see only the branches assigned to them. List endpoints filter with `branchFilter`; endpoints
   that take a branch id call `assertBranchAccess` and answer 403 `BRANCH_ACCESS_DENIED`. Staff roles that only have
   "own appointments" are restricted to appointments they perform.
-* **Platform administrators** have no salon and cannot read tenant data through tenant routes; they manage
-  organizations through `/platform` only.
+* **Platform administrators are the developers.** On their own they have no salon and cannot reach tenant routes; they
+  manage salons and screen releases through `/platform`. To test and support the product, a platform administrator can
+  **open a salon** (`POST /platform/organizations/:id/open`, then `X-Acting-Organization: <salon id>` on each request).
+  Inside it they hold the owner's permissions and see the salon's data. This is a deliberate widening of what the
+  platform account can do, so it is fenced:
+  * the header is honoured **only** for a platform administrator, only for a salon that exists, and is ignored for
+    everyone else (`getPrincipal` in `core/auth-context.ts`; tested in `developer-mode.test.ts`);
+  * inside a salon the request runs under **row-level security exactly like the owner** (the platform bypass is switched
+    off), so a developer in one salon cannot reach another;
+  * the actor in every audit entry and every `created_by` column is the developer, never the owner, and opening a salon
+    writes `platform.developer_opened_salon`; every screen release writes `platform.screen_release_changed`;
+  * platform administrators must use two-step sign-in in production (section 2), and the browser shows a persistent
+    "Developer mode" notice with a *Leave* button; the choice lives in `sessionStorage`, so closing the tab ends it.
+  Keep the number of platform administrators small and test in a demo salon rather than a customer's live one.
+* **Screen releases.** A screen the developer has not released is hidden from everyone but developers, and for screens
+  whose endpoints nothing else uses the API refuses them as well (`403 SCREEN_NOT_RELEASED`, enforced once in the router;
+  see DEVELOPER_GUIDE.md). Hiding the other screens is a product decision, not a security control: their data remains
+  protected by the same permissions as always.
 
 ## 4. Tenant isolation
 

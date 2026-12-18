@@ -80,12 +80,15 @@ export function Component() {
         </Card>
         <Card>
           <CardHeader title="Top services" description="By revenue" />
-          <ul className="space-y-2.5">
-            {d?.topServices.byRevenue.map((s) => (
-              <li key={s.serviceId} className="text-sm"><div className="flex justify-between"><span className="font-medium">{s.name}</span><span className="tabular-nums">{money(s.revenue)}</span></div><div className="flex justify-between text-xs text-muted"><span>{s.bookings} bookings</span><span>avg {money(s.averageTicket)}</span></div></li>
-            ))}
-            {d && d.topServices.byRevenue.length === 0 && <p className="text-sm text-muted">No bills in this period.</p>}
-          </ul>
+          {d && d.topServices.byRevenue.length === 0 ? (
+            <p className="text-sm text-muted">No bills in this period.</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {d?.topServices.byRevenue.map((s) => (
+                <li key={s.serviceId} className="text-sm"><div className="flex justify-between"><span className="font-medium">{s.name}</span><span className="tabular-nums">{money(s.revenue)}</span></div><div className="flex justify-between text-xs text-muted"><span>{s.bookings} bookings</span><span>avg {money(s.averageTicket)}</span></div></li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 

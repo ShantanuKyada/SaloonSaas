@@ -109,7 +109,7 @@ const at = (day: DateTime, time: string) => DateTime.fromISO(`${day.toISODate()}
 
 log('Creating platform administrator');
 await withSystem(async (tx) => {
-  await tx.insertInto('users').values({ email: 'admin@salonos.test', fullName: 'Platform Admin', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
+  await tx.insertInto('users').values({ email: 'admin@salonos.test', fullName: 'VSCodesLabs', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
 });
 const platformToken = await login('admin@salonos.test');
 

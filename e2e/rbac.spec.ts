@@ -35,10 +35,9 @@ test.describe('Roles and permissions', () => {
 
   test('the API refuses another branch’s data to a branch user', async ({ page }) => {
     await signInAs(page, USERS.rajkotReception, '/desk');
-    const token = await page.evaluate(async () => {
-      const r = await fetch('/api/v1/auth/refresh', { method: 'POST', headers: { 'X-Requested-With': 'salonos' }, credentials: 'include' });
-      return (await r.json()).data.accessToken as string;
-    });
+    // Sign in directly for a token: asking the page to refresh races with the refresh the app itself makes while loading.
+    const login = await page.request.post('/api/v1/auth/login', { data: { identifier: USERS.rajkotReception, password: 'Welcome@2026' }, headers: { 'X-Requested-With': 'salonos' } });
+    const token = (await login.json()).data.accessToken as string;
     const mine = await page.request.get('/api/v1/branches', { headers: { Authorization: `Bearer ${token}` } });
     const branches = (await mine.json()).data as Array<{ id: string; name: string }>;
     expect(branches.map((b) => b.name)).toEqual(['Glow Rajkot']);

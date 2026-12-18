@@ -1,4 +1,4 @@
-import { isPermission, twoFactorApplies, type HomeScreen, type Permission, type TwoFactorRequirement } from '@salon/shared';
+import { ALL_PERMISSIONS, isPermission, twoFactorApplies, type HomeScreen, type Permission, type TwoFactorRequirement } from '@salon/shared';
 import { jwtVerify } from 'jose';
 import { env, isProduction } from '../config/env.js';
 import { withSystem } from '../db/tenant.js';
@@ -18,6 +18,11 @@ export interface AuthContext {
   /** Branches this user may access (all non-archived org branches when allBranches). */
   branchIds: string[];
   staffId: string | null;
+  /**
+   * Set while a developer (platform administrator) is working inside a salon: `orgId` is that salon and the permissions
+   * are those of its owner, but the actor in every audit entry is still the developer.
+   */
+  actingOrgId: string | null;
   /** This user has two-step sign-in switched on. */
   twoFactorEnabled: boolean;
   /** The salon (or, in production, the platform) requires two-step sign-in for this user, whether or not it is set up. */
@@ -43,6 +48,7 @@ export function systemContext(orgId: string | null, requestId = 'system'): AuthC
     allBranches: true,
     branchIds: [],
     staffId: null,
+    actingOrgId: null,
     twoFactorEnabled: false,
     twoFactorRequired: false,
     mfaSetupRequired: false,
@@ -61,8 +67,41 @@ const cache = new Map<string, { principal: Principal; expires: number }>();
 
 /** Permission/branch changes take effect within CACHE_TTL_MS on every instance, immediately on this one. */
 export function invalidatePrincipal(userId?: string): void {
-  if (userId) cache.delete(userId);
-  else cache.clear();
+  if (userId) {
+    cache.delete(userId);
+    for (const key of actingCache.keys()) if (key.startsWith(`${userId}:`)) actingCache.delete(key);
+  } else {
+    cache.clear();
+    actingCache.clear();
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const actingCache = new Map<string, { principal: Principal; expires: number }>();
+
+/**
+ * A developer working inside one salon: the developer's own identity (so audit entries name them), with the salon as the
+ * organization and everything the salon's owner can do. Row-level security applies to it exactly as it does to the owner.
+ */
+async function loadActingPrincipal(base: Principal, orgId: string): Promise<Principal | null> {
+  return withSystem(async (tx) => {
+    const org = await tx.selectFrom('organizations').select('id').where('id', '=', orgId).executeTakeFirst();
+    if (!org) return null;
+    const branches = await tx.selectFrom('branches').select('id').where('organizationId', '=', orgId).where('status', '!=', 'archived').execute();
+    const ownerRole = await tx.selectFrom('roles').select('id').where('organizationId', '=', orgId).where('key', '=', 'owner').executeTakeFirst();
+    return {
+      ...base,
+      orgId,
+      roleId: ownerRole?.id ?? null,
+      roleKey: 'owner',
+      homeScreen: 'owner_dashboard',
+      permissions: new Set<Permission>(ALL_PERMISSIONS),
+      allBranches: true,
+      branchIds: branches.map((b) => b.id),
+      staffId: null,
+      actingOrgId: orgId,
+    };
+  });
 }
 
 async function loadPrincipal(userId: string): Promise<Principal | null> {
@@ -140,6 +179,7 @@ async function loadPrincipal(userId: string): Promise<Principal | null> {
       allBranches: user.allBranches,
       branchIds,
       staffId: user.staffId,
+      actingOrgId: null,
       twoFactorEnabled,
       twoFactorRequired: required,
       mfaSetupRequired: required && !twoFactorEnabled,
@@ -147,7 +187,7 @@ async function loadPrincipal(userId: string): Promise<Principal | null> {
   });
 }
 
-export async function getPrincipal(userId: string): Promise<Principal | null> {
+async function getBasePrincipal(userId: string): Promise<Principal | null> {
   const hit = cache.get(userId);
   if (hit && hit.expires > Date.now()) return hit.principal;
   const principal = await loadPrincipal(userId);
@@ -156,9 +196,26 @@ export async function getPrincipal(userId: string): Promise<Principal | null> {
   return principal;
 }
 
+/**
+ * `actingOrgId` is honoured only for a platform administrator (the developer) and only for a salon that exists;
+ * for anyone else, or an unknown salon, it is ignored and the user's own principal is returned.
+ */
+export async function getPrincipal(userId: string, actingOrgId?: string | null): Promise<Principal | null> {
+  const base = await getBasePrincipal(userId);
+  if (!base || !actingOrgId || !base.isPlatformAdmin || !UUID.test(actingOrgId)) return base;
+  const key = `${userId}:${actingOrgId.toLowerCase()}`;
+  const hit = actingCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.principal;
+  const acting = await loadActingPrincipal(base, actingOrgId.toLowerCase());
+  if (!acting) return base;
+  actingCache.set(key, { principal: acting, expires: Date.now() + CACHE_TTL_MS });
+  return acting;
+}
+
 export async function authenticateBearer(
   authorization: string | undefined,
   meta: { requestId: string; ip: string | null; userAgent: string | null },
+  actingOrgId?: string | null,
 ): Promise<AuthContext> {
   if (!authorization?.startsWith('Bearer ')) {
     metrics.authFailures.inc({ reason: 'missing_token' });
@@ -177,7 +234,7 @@ export async function authenticateBearer(
     metrics.authFailures.inc({ reason: 'invalid_token' });
     throw new AppError(401, 'SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
   }
-  const principal = await getPrincipal(userId);
+  const principal = await getPrincipal(userId, actingOrgId);
   if (!principal) {
     metrics.authFailures.inc({ reason: 'disabled_user' });
     throw new AppError(401, 'ACCOUNT_DISABLED', 'This account is disabled. Please contact your salon owner.');

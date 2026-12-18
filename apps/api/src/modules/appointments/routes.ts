@@ -1,5 +1,6 @@
 import {
   appointmentListQuery,
+  appointmentMessageSchema,
   appointmentStatusSchema,
   assignWalkInSchema,
   calendarQuery,
@@ -20,6 +21,7 @@ import { eachDate, isoWeekday, localRangeToUtc, todayIn } from '../../core/time.
 import { loadBranch, loadSettings } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
 import { loadAppointmentDtos, visibleToOwnScope } from './dto.js';
+import { sendAppointmentMessageNow } from './messages.js';
 import { assignWalkIn, changeStatus, createAppointment, createWalkIn, moveAppointment, updateAppointment } from './service.js';
 
 const r = createRouter('/appointments', 'Appointments');
@@ -227,6 +229,10 @@ r.post('/:id/status', { summary: 'Update status: confirm, check in, start, compl
     await changeStatus(t, auth, params.id!, body);
     return oneDto(t, auth, params.id!);
   }),
+);
+
+r.post('/:id/message', { summary: 'Send the confirmation again, or a reminder now', permissions: ['appointments.update'], body: appointmentMessageSchema, status: 200 }, async ({ tx, auth, params, body }) =>
+  tx((t) => sendAppointmentMessageNow(t, auth, requireOrgId(auth), params.id!, body.kind)),
 );
 
 // ───────────── Walk-ins ─────────────

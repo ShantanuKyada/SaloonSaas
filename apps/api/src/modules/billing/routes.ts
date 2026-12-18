@@ -22,6 +22,7 @@ import { customerSearchCondition } from '../customers/service.js';
 import { ledgerStatement, outstandingCustomers, outstandingInvoices, outstandingSummary, reconcile, sendOutstandingReminder } from '../collections/service.js';
 import { collectPayment, loadPaymentDto, postAdjustment, refundPayment, voidPayment } from '../payments/service.js';
 import { createInvoice, draftFromAppointment, loadInvoiceDto, voidInvoice } from './invoices.js';
+import { sendInvoiceMessage } from './messages.js';
 import { previewFrom, resolveInvoice } from './resolve.js';
 
 // ───────────── Bills ─────────────
@@ -85,6 +86,10 @@ billing.get('/invoices', { summary: 'Bills (server-side pagination)', permission
 );
 
 billing.get('/invoices/:id', { summary: 'Bill details (also used for the printable receipt)', permissions: ['billing.view'] }, async ({ tx, auth, params }) => tx((t) => loadInvoiceDto(t, auth, params.id!)));
+
+billing.post('/invoices/:id/send', { summary: 'Send the bill to the customer on WhatsApp or email', permissions: ['billing.view'], status: 200 }, async ({ tx, auth, params }) =>
+  tx((t) => sendInvoiceMessage(t, auth, params.id!)),
+);
 
 billing.post('/invoices/:id/void', { summary: 'Cancel a bill (reverses ledger, packages and offer use; payments stay as advance)', permissions: ['billing.void'], body: reasonSchema, status: 200 }, async ({ tx, auth, params, body }) =>
   tx(async (t) => {

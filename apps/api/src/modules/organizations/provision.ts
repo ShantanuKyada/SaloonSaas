@@ -151,6 +151,7 @@ export async function provisionOrganization(tx: Tx, input: ProvisionInput, actor
         name: t.name,
         subject: t.subject,
         body: t.body,
+        isActive: t.isActive,
       })),
     )
     .execute();

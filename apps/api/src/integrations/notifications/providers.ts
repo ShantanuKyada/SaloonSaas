@@ -3,6 +3,7 @@ import { createTransport, type Transporter } from 'nodemailer';
 import { env } from '../../config/env.js';
 import { fetchWithTimeout, assertPublicUrl } from '../../core/net.js';
 import { logger } from '../../core/logger.js';
+import { explainMetaError } from '../whatsapp/meta.js';
 
 // One tiny interface per channel keeps vendors replaceable: appointment and billing code only ever queue
 // notifications; the worker picks a provider here. Adding Twilio, MSG91, SES etc. means adding a class below.
@@ -18,6 +19,8 @@ export interface OutboundMessage {
   providerTemplateName: string | null;
   /** Placeholder values in the order they appear in the template body. */
   orderedVariables: string[];
+  /** Language the approved template was filed under (defaults to the connection's language). */
+  providerTemplateLanguage?: string | null;
 }
 
 export interface SendResult {
@@ -69,9 +72,18 @@ export class WhatsAppCloudProvider implements NotificationProvider {
   readonly name = 'meta_cloud';
   readonly channel = 'whatsapp' as const;
   constructor(
-    private readonly config: { phoneNumberId: string; apiVersion: string; languageCode?: string },
+    private readonly config: { phoneNumberId: string; apiVersion: string; languageCode?: string; wabaId?: string },
     private readonly accessToken: string,
   ) {}
+
+  /** The WhatsApp Business Account the number belongs to; approved templates are looked up under it. */
+  get wabaId(): string | null {
+    return this.config.wabaId || null;
+  }
+
+  get languageCode(): string {
+    return this.config.languageCode || 'en';
+  }
 
   async send(message: OutboundMessage): Promise<SendResult> {
     const to = message.to.replace(/^\+/, '');
@@ -82,14 +94,14 @@ export class WhatsAppCloudProvider implements NotificationProvider {
           type: 'template',
           template: {
             name: message.providerTemplateName,
-            language: { code: this.config.languageCode ?? 'en' },
+            language: { code: message.providerTemplateLanguage || this.languageCode },
             components: message.orderedVariables.length ? [{ type: 'body', parameters: message.orderedVariables.map((text) => ({ type: 'text', text })) }] : [],
           },
         }
       : { messaging_product: 'whatsapp', to, type: 'text', text: { body: message.body, preview_url: false } };
     let response: Response;
     try {
-      response = await fetchWithTimeout(`https://graph.facebook.com/${this.config.apiVersion}/${this.config.phoneNumberId}/messages`, {
+      response = await fetchWithTimeout(`${env.WHATSAPP_GRAPH_URL.replace(/\/$/, '')}/${this.config.apiVersion}/${this.config.phoneNumberId}/messages`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -98,7 +110,20 @@ export class WhatsAppCloudProvider implements NotificationProvider {
       throw networkError('WhatsApp', error);
     }
     const text = await response.text();
-    if (!response.ok) throw httpError('WhatsApp', response.status, text);
+    if (!response.ok) {
+      // Meta's error codes say exactly what is wrong; the delivery log shows that in plain words.
+      let err: { code?: number; error_subcode?: number; message?: string; error_data?: { details?: string } } | undefined;
+      try {
+        err = (JSON.parse(text) as { error?: typeof err }).error;
+      } catch {
+        // not JSON: fall through to the generic message
+      }
+      if (err?.code) {
+        const explained = explainMetaError(err.code, err.error_subcode ?? null, [err.message, err.error_data?.details].filter(Boolean).join(' — '));
+        throw new ProviderError(`${explained.message} (WhatsApp error ${err.code})`, explained.retryable || response.status >= 500);
+      }
+      throw httpError('WhatsApp', response.status, text);
+    }
     const json = JSON.parse(text) as { messages?: Array<{ id: string }> };
     return { providerMessageId: json.messages?.[0]?.id ?? null };
   }
@@ -199,7 +224,15 @@ export function platformProvider(channel: NotificationChannel): NotificationProv
 /** Per-organization provider built from a saved connection (secrets already decrypted). */
 export function organizationProvider(channel: NotificationChannel, provider: string, config: ProviderConfig, secrets: ProviderSecrets): NotificationProvider | null {
   if (channel === 'whatsapp' && provider === 'meta_cloud' && config.phoneNumberId && secrets.accessToken) {
-    return new WhatsAppCloudProvider({ phoneNumberId: String(config.phoneNumberId), apiVersion: String(config.apiVersion ?? env.WHATSAPP_API_VERSION), languageCode: config.languageCode ? String(config.languageCode) : undefined }, secrets.accessToken);
+    return new WhatsAppCloudProvider(
+      {
+        phoneNumberId: String(config.phoneNumberId),
+        apiVersion: String(config.apiVersion ?? env.WHATSAPP_API_VERSION),
+        languageCode: config.languageCode ? String(config.languageCode) : undefined,
+        wabaId: config.wabaId ? String(config.wabaId) : undefined,
+      },
+      secrets.accessToken,
+    );
   }
   if (channel === 'email' && provider === 'smtp' && config.host && config.from) {
     return new SmtpEmailProvider({ host: String(config.host), port: Number(config.port ?? 587), secure: config.secure === true || config.secure === 'true', user: config.user ? String(config.user) : undefined, from: String(config.from) }, secrets.password);
