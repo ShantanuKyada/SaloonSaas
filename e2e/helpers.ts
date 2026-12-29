@@ -9,7 +9,7 @@ export const USERS = {
   rajkotReception: 'reception.rajkot@glow.test',
   ahmedabadReception: 'reception.ahmedabad@glow.test',
   stylist: 'rahul@glow.test',
-  platform: 'admin@salonos.test',
+  platform: 'admin@ams.test',
 } as const;
 
 const CSRF = { 'X-Requested-With': 'ams' };

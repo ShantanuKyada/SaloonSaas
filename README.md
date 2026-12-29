@@ -60,7 +60,7 @@ Sign in at <http://localhost:5173> with any of these (password `Welcome@2026`):
 | Branch manager | `manager.rajkot@glow.test`, `manager.ahmedabad@glow.test` | Today at the salon |
 | Receptionist | `reception.rajkot@glow.test`, `reception.ahmedabad@glow.test` | Front desk |
 | Stylist | `rahul@glow.test`, `priya@glow.test` | My day (phone view) |
-| Platform admin | `admin@salonos.test` | Platform (all salons) |
+| Platform admin | `admin@ams.test` | Platform (all salons) |
 
 Two-step sign-in is off for the demo accounts; try it under *Account security* (the account button, top right). If a demo
 account is ever locked out of it, `USER_EMAIL=owner@glow.test npm run user:reset-2fa -w @salon/api` switches it off.

@@ -1,6 +1,6 @@
 # Entity-relationship diagrams
 
-Generated from the live schema by `npm run db:erd -w @salon/api` (76 tables, 22 migrations applied). Do not edit by hand:
+Generated from the live schema by `npm run db:erd -w @salon/api` (76 tables, 23 migrations applied). Do not edit by hand:
 re-run the script after adding a migration. Only key columns are shown; the SQL migrations in
 `apps/api/src/db/migrations` are the full definition.
 
