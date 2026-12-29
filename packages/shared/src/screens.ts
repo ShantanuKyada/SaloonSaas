@@ -41,6 +41,7 @@ export const SCREENS = {
   ledger: { label: 'Customer ledger', group: 'Billing', paths: ['/billing/ledger'] },
   reports: { label: 'Reports', group: 'Reports', paths: ['/reports'] },
   templates: { label: 'Message templates', group: 'Messages', paths: ['/notifications/templates'] },
+  automations: { label: 'Automations', group: 'Messages', paths: ['/notifications/automations'] },
   campaigns: { label: 'Campaigns', group: 'Messages', paths: ['/notifications/campaigns'] },
   delivery_log: { label: 'Delivery log', group: 'Messages', paths: ['/notifications/logs'] },
   branches: { label: 'Branches', group: 'Salon', paths: ['/branches'] },

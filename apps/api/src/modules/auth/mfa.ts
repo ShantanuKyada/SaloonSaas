@@ -146,6 +146,12 @@ export async function twoFactorState(tx: Tx, principal: Pick<AuthContext, 'userI
   };
 }
 
+/**
+ * The salon the account itself belongs to. A platform administrator (the developer) belongs to none, even while working
+ * inside a salon, so what they set up here is never filed under that salon.
+ */
+const ownOrgId = (auth: AuthContext): string | null => (auth.isPlatformAdmin ? null : auth.orgId);
+
 const scopeOf = (auth: AuthContext) => ({ orgId: auth.orgId, platform: auth.isPlatformAdmin, userId: auth.userId });
 
 // ───────────── Setting it up ─────────────
@@ -155,7 +161,8 @@ export async function beginSetup(auth: AuthContext): Promise<TwoFactorSetup> {
   return withTenant(scopeOf(auth), async (tx) => {
     const user = await tx.selectFrom('users').select(['email', 'phone', 'totpEnabledAt']).where('id', '=', auth.userId).executeTakeFirstOrThrow();
     if (user.totpEnabledAt) throw new AppError(409, 'CONFLICT', 'Two-step sign-in is already on. Switch it off first if you want to set it up again.');
-    const org = auth.orgId ? await tx.selectFrom('organizations').select('name').where('id', '=', auth.orgId).executeTakeFirst() : undefined;
+    const ownOrg = ownOrgId(auth);
+    const org = ownOrg ? await tx.selectFrom('organizations').select('name').where('id', '=', ownOrg).executeTakeFirst() : undefined;
     const secret = generateTotpSecret();
     await tx.updateTable('users').set({ totpPendingSecretEnc: encryptSecret(secret) }).where('id', '=', auth.userId).execute();
     return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email ?? user.phone ?? auth.fullName, issuer: org?.name ?? BRAND.full }) };
@@ -175,7 +182,7 @@ export async function enableTwoFactor(auth: AuthContext, code: string): Promise<
       .set({ totpSecretEnc: user.totpPendingSecretEnc, totpPendingSecretEnc: null, totpEnabledAt: new Date(), totpLastStep: step })
       .where('id', '=', auth.userId)
       .execute();
-    const codes = await replaceRecoveryCodes(tx, auth.userId, auth.orgId);
+    const codes = await replaceRecoveryCodes(tx, auth.userId, ownOrgId(auth));
     await audit(tx, auth, { action: 'auth.mfa_enabled', entityType: 'user', entityId: auth.userId, summary: 'Switched on two-step sign-in' });
     return codes;
   });
@@ -232,7 +239,7 @@ export async function disableTwoFactor(auth: AuthContext, input: MfaConfirmInput
 
 export async function regenerateRecoveryCodes(auth: AuthContext, input: MfaConfirmInput): Promise<{ recoveryCodes: string[] }> {
   const recoveryCodes = await withConfirmedIdentity(auth, input, async (tx) => {
-    const codes = await replaceRecoveryCodes(tx, auth.userId, auth.orgId);
+    const codes = await replaceRecoveryCodes(tx, auth.userId, ownOrgId(auth));
     await audit(tx, auth, { action: 'auth.recovery_codes_regenerated', entityType: 'user', entityId: auth.userId, summary: 'Made new recovery codes (the old ones stopped working)' });
     return codes;
   });

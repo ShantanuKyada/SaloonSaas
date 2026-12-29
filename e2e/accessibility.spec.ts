@@ -22,6 +22,7 @@ const SCREENS: Array<{ name: string; user: string; path: string; ready: (page: P
   // A range that always has data (on the 1st of a month "this month" is still empty).
   { name: 'reports', user: USERS.owner, path: `/reports/revenue-daily?from=${dateInDays(-60)}&to=${dateInDays(0)}`, ready: async (p) => { await expect(p.getByRole('table')).toBeVisible(); } },
   { name: 'settings', user: USERS.owner, path: '/settings?tab=booking', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Settings' })).toBeVisible(); } },
+  { name: 'screen releases (developer)', user: USERS.platform, path: '/platform/screens', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Screen releases' })).toBeVisible(); } },
   { name: 'account security', user: USERS.owner, path: '/security', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Account security' })).toBeVisible(); } },
   { name: 'users and roles', user: USERS.owner, path: '/users', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Users and roles' })).toBeVisible(); } },
   { name: 'platform dashboard', user: USERS.platform, path: '/platform', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible(); } },

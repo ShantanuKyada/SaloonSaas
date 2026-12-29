@@ -8,7 +8,7 @@ import { withSystem } from '../db/tenant.js';
 
 const email = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.PLATFORM_ADMIN_PASSWORD ?? '';
-const fullName = process.env.PLATFORM_ADMIN_NAME?.trim() || 'Platform Admin';
+const fullName = process.env.PLATFORM_ADMIN_NAME?.trim() || 'VSCodesLabs';
 
 if (!email || !passwordSchema.safeParse(password).success) {
   console.error('Set PLATFORM_ADMIN_EMAIL and a PLATFORM_ADMIN_PASSWORD of at least 10 characters with letters and numbers.');

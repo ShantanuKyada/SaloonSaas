@@ -649,6 +649,7 @@ export interface OrganizationIntegrations {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   displayName: string;
+  health: Json | null;
   id: Generated<string>;
   kind: string;
   lastError: string | null;
@@ -880,6 +881,14 @@ export interface Roles {
   name: string;
   organizationId: string;
   updatedAt: Generated<Timestamp>;
+}
+
+export interface ScreenReleases {
+  note: string | null;
+  screenKey: string;
+  status: string;
+  updatedAt: Generated<Timestamp>;
+  updatedBy: string | null;
 }
 
 export interface Segments {
@@ -1137,6 +1146,26 @@ export interface Users {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface WhatsappTemplates {
+  approvedAt: Timestamp | null;
+  body: string;
+  category: string;
+  checkedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  eventType: string;
+  id: Generated<string>;
+  language: string;
+  metaTemplateId: string | null;
+  name: string;
+  organizationId: string;
+  params: Generated<Json>;
+  reason: string | null;
+  status: string;
+  submittedAt: Generated<Timestamp>;
+  updatedAt: Generated<Timestamp>;
+  wabaId: string;
+}
+
 export interface DB {
   appointmentChangeRequests: AppointmentChangeRequests;
   appointmentEvents: AppointmentEvents;
@@ -1195,6 +1224,7 @@ export interface DB {
   resourceTypes: ResourceTypes;
   rolePermissions: RolePermissions;
   roles: Roles;
+  screenReleases: ScreenReleases;
   segments: Segments;
   serviceBranches: ServiceBranches;
   serviceCategories: ServiceCategories;
@@ -1214,4 +1244,5 @@ export interface DB {
   userBranches: UserBranches;
   userRecoveryCodes: UserRecoveryCodes;
   users: Users;
+  whatsappTemplates: WhatsappTemplates;
 }

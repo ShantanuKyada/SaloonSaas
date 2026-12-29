@@ -1,0 +1,31 @@
+# PostgreSQL for local development, in Docker. Use it instead of an installed PostgreSQL (for example when the operating
+# system refuses to load the installed server's extension files). The application runs on your machine as usual; only the
+# database lives here. See "Database in Docker" in README.md.
+#
+#   docker compose -f docker-compose.dev.yml up -d --wait
+#
+# The container listens on 127.0.0.1:5433 only (never on the network) so it does not clash with an installed PostgreSQL on 5432.
+# The superuser password comes from DEV_DB_SUPERUSER_PASSWORD in .env; `npm run db:setup` then creates the application roles.
+
+name: salonos-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DEV_DB_SUPERUSER_PASSWORD:?set DEV_DB_SUPERUSER_PASSWORD in .env}
+      POSTGRES_DB: postgres
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      - salonos-dev-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  salonos-dev-data:

@@ -181,6 +181,23 @@ export const templateUpdateSchema = z.object({
 });
 export type TemplateUpdateInput = z.input<typeof templateUpdateSchema>;
 
+/** Switch the channels of one automatic message on or off (only the channels named are changed). */
+export const automationUpdateSchema = z
+  .object({ whatsapp: z.boolean().optional(), email: z.boolean().optional(), sms: z.boolean().optional() })
+  .refine((v) => v.whatsapp !== undefined || v.email !== undefined || v.sms !== undefined, { message: 'Choose at least one channel' });
+export type AutomationUpdateInput = z.input<typeof automationUpdateSchema>;
+
+/** Send one message, worded as the template says, to a number or address typed by the person testing. */
+export const automationTestSchema = z.object({
+  eventType: z.enum(NOTIFICATION_EVENT_TYPES),
+  channel: z.enum(NOTIFICATION_CHANNELS),
+  to: z.string().trim().min(5, 'Enter a mobile number or email').max(120),
+});
+export type AutomationTestInput = z.input<typeof automationTestSchema>;
+
+/** "Send again" buttons on an appointment. */
+export const appointmentMessageSchema = z.object({ kind: z.enum(['confirmation', 'reminder']) });
+
 export const notificationListQuery = paginationQuery.extend({
   status: zQueryList(z.enum(NOTIFICATION_STATUSES)),
   channel: z.enum(NOTIFICATION_CHANNELS).optional(),

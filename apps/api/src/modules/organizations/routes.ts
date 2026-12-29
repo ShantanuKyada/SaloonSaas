@@ -2,6 +2,7 @@ import {
   ALL_PERMISSIONS,
   changePlanSchema,
   createOrganizationSchema,
+  defaultScreenStatus,
   ENDING_SOON_DAYS,
   FEATURES,
   INDUSTRY_PRESETS,
@@ -14,12 +15,16 @@ import {
   organizationSettingsSchema,
   platformOrgListQuery,
   roleScreensSchema,
+  SCREEN_API,
   SCREEN_KEYS,
+  screenReleaseSchema,
   SCREENS,
   SUBSCRIPTION_STATES,
   subscriptionInfo,
   updateOrganizationStatusSchema,
   type ScreenKey,
+  type ScreenRelease,
+  type ScreenStatus,
   type SubscriptionState,
 } from '@salon/shared';
 import { sql, type ExpressionBuilder } from 'kysely';
@@ -30,6 +35,7 @@ import { audit } from '../../core/audit.js';
 import { authenticateBearer, invalidatePrincipal, requireOrgId } from '../../core/auth-context.js';
 import { buildSession, issueSupportToken, SUPPORT_SESSION_SECONDS } from '../auth/service.js';
 import { AppError, notFound } from '../../core/errors.js';
+import { invalidateReleases } from '../../core/releases.js';
 import { createRouter, paged } from '../../core/router.js';
 import { loadOrg, optionalPhone } from '../../core/validation.js';
 import { provisionOrganization } from './provision.js';
@@ -377,6 +383,63 @@ platform.post('/organizations/:id/support', { summary: 'Open a salon in support 
   const supportAuth = await authenticateBearer(`Bearer ${accessToken}`, { requestId: auth.requestId, ip: auth.ip, userAgent: auth.userAgent });
   return { accessToken, expiresIn: SUPPORT_SESSION_SECONDS, expiresAt: expiresAt.toISOString(), user: await buildSession(auth.userId, supportAuth, expiresAt) };
 });
+
+// ───────────── Screen releases ─────────────
+// The developer's release switch, for every salon at once (see screen-releases in @salon/shared). It sits on top of the
+// per-salon, per-role hiding above: a screen shows only when it is live and not hidden for that role.
+platform.get('/screens', { summary: 'Release status of every screen', auth: 'platform' }, async ({ tx }) =>
+  tx(async (t) => {
+    const rows = await t
+      .selectFrom('screenReleases as r')
+      .leftJoin('users as u', 'u.id', 'r.updatedBy')
+      .select(['r.screenKey', 'r.status', 'r.note', 'r.updatedAt', 'u.fullName as updatedByName'])
+      .execute();
+    const set = new Map(rows.map((r) => [r.screenKey, r]));
+    const releases: ScreenRelease[] = SCREEN_KEYS.map((key) => {
+      const row = set.get(key);
+      const defaultStatus = defaultScreenStatus(key);
+      const status: ScreenStatus = row?.status === 'live' || row?.status === 'development' ? row.status : defaultStatus;
+      return {
+        key,
+        label: SCREENS[key].label,
+        group: SCREENS[key].group,
+        status,
+        defaultStatus,
+        apiEnforced: Boolean(SCREEN_API[key]?.length),
+        note: row?.note ?? null,
+        updatedAt: row ? new Date(row.updatedAt).toISOString() : null,
+        updatedByName: row?.updatedByName ?? null,
+      };
+    });
+    return releases;
+  }),
+);
+
+platform.put('/screens/:key', { summary: 'Release a screen (live) or take it back into development', auth: 'platform', body: screenReleaseSchema }, async ({ tx, auth, params, body }) =>
+  tx(async (t) => {
+    const key = params.key!;
+    if (!isScreenKey(key)) throw notFound('Screen');
+    const label = SCREENS[key].label;
+    const before = await t.selectFrom('screenReleases').select('status').where('screenKey', '=', key).executeTakeFirst();
+    const now = new Date();
+    await t
+      .insertInto('screenReleases')
+      .values({ screenKey: key, status: body.status, note: body.note, updatedBy: auth.userId, updatedAt: now })
+      .onConflict((oc) => oc.column('screenKey').doUpdateSet({ status: body.status, note: body.note, updatedBy: auth.userId, updatedAt: now }))
+      .execute();
+    invalidateReleases();
+    await audit(t, auth, {
+      organizationId: null,
+      action: 'platform.screen_release_changed',
+      entityType: 'screen',
+      entityId: key,
+      summary: body.status === 'live' ? `Screen "${label}" released: live for everyone` : `Screen "${label}" taken back into development`,
+      before: { status: before?.status ?? defaultScreenStatus(key) },
+      after: { status: body.status, note: body.note },
+    });
+    return { key, status: body.status, note: body.note };
+  }),
+);
 
 // ───────────── Organization (owner) ─────────────
 const org = createRouter('/organization', 'Salon profile & settings');

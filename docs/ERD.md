@@ -1,13 +1,13 @@
 # Entity-relationship diagrams
 
-Generated from the live schema by `npm run db:erd -w @salon/api` (76 tables, 23 migrations applied). Do not edit by hand:
+Generated from the live schema by `npm run db:erd -w @salon/api` (78 tables, 29 migrations applied). Do not edit by hand:
 re-run the script after adding a migration. Only key columns are shown; the SQL migrations in
 `apps/api/src/db/migrations` are the full definition.
 
 Conventions that hold for every table below:
 
 * UUID primary keys; `timestamptz` for every instant; money in integer minor units (paise); statuses are text with CHECK constraints.
-* Tenant-owned tables have `organization_id` and **row-level security** (73 tables). The runtime database role is not the table owner, so
+* Tenant-owned tables have `organization_id` and **row-level security** (74 tables). The runtime database role is not the table owner, so
   the policies always apply; migrations run as a separate owner role.
 * Foreign keys to tenant-owned tables are composite `(organization_id, id)`, so a row can never point at another tenant's data.
 
@@ -545,6 +545,11 @@ erDiagram
     uuid id PK
     text name
   }
+  whatsapp_templates {
+    uuid id PK
+    text name
+    text status
+  }
   notifications {
     uuid id PK
     uuid branch_id FK
@@ -589,6 +594,11 @@ erDiagram
   }
   audit_logs {
     bigint id PK
+  }
+  screen_releases {
+    text screen_key PK
+    text status
+    uuid updated_by FK
   }
   idempotency_keys {
     uuid organization_id PK

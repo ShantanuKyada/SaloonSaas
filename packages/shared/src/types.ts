@@ -21,6 +21,7 @@ import type {
   WalkInStage,
 } from './constants.js';
 import type { Permission } from './permissions.js';
+import type { ScreenKey } from './screens.js';
 
 // ───────────── Session ─────────────
 export interface BranchSummary {
@@ -74,6 +75,13 @@ export interface SessionUser {
   /** Screens the platform has hidden from this person's role in this salon (see SCREENS). */
   hiddenScreens: string[];
   twoFactor: TwoFactorState;
+  /**
+   * The platform administrator is the developer: every screen is open to them, finished or not, including while they work
+   * inside a salon in support mode.
+   */
+  developer: boolean;
+  /** Screens still in development (see screen-releases). Everyone but a developer is kept away from these; developers see them marked. */
+  developmentScreens: ScreenKey[];
   preferences: {
     staffCanViewCustomerPhone: boolean;
     staffCanViewOwnPerformance: boolean;
@@ -696,6 +704,8 @@ export interface NotificationLogItem {
   deliveredAt: string | null;
   readAt: string | null;
   lastError: string | null;
+  /** Who handled it: "console" means test mode, where the message is only written to the server log. */
+  provider: string | null;
   body: string;
 }
 

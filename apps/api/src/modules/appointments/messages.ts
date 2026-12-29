@@ -1,9 +1,13 @@
 import { DateTime } from 'luxon';
-import type { AuthContext } from '../../core/auth-context.js';
+import { sql } from 'kysely';
+import { audit } from '../../core/audit.js';
+import { assertBranchAccess, type AuthContext } from '../../core/auth-context.js';
+import { AppError, notFound } from '../../core/errors.js';
 import type { OrgSettings } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
 import { createCustomerLink } from '../customer-portal/links.js';
 import { availableChannels, cancelPendingNotifications, enqueueNotification } from '../notifications/outbox.js';
+import { ensureDefaultTemplates } from '../notifications/templates.js';
 
 const MINUTE = 60_000;
 const REMINDER_EVENTS = ['appointment_reminder'] as const;
@@ -94,4 +98,65 @@ export async function queueAppointmentMessages(
 /** Reminders for a booking that was cancelled or moved must never go out. */
 export async function cancelAppointmentReminders(tx: Tx, orgId: string, appointmentId: string, reason: string): Promise<void> {
   await cancelPendingNotifications(tx, orgId, 'appointment', appointmentId, [...REMINDER_EVENTS], reason);
+}
+
+/** A thank-you after the service is finished. Off until the owner switches it on (Messages → Automations). */
+export async function queueVisitThankYou(tx: Tx, auth: AuthContext, orgId: string, appointmentId: string): Promise<void> {
+  const { appointment: a, variables } = await loadContext(tx, orgId, appointmentId);
+  await enqueueNotification(tx, {
+    orgId,
+    branchId: a.branchId,
+    customerId: a.customerId,
+    eventType: 'visit_thank_you',
+    sourceType: 'appointment',
+    sourceId: a.id,
+    variables,
+    createdBy: auth.userId || null,
+    dedupeKey: `appt:${a.id}:thanks`,
+  });
+}
+
+/**
+ * The "Send confirmation again" and "Send reminder now" buttons. Unlike the automatic messages these are sent on request,
+ * so the same booking can be messaged again, but not more than once every ten minutes.
+ */
+export async function sendAppointmentMessageNow(tx: Tx, auth: AuthContext, orgId: string, appointmentId: string, kind: 'confirmation' | 'reminder'): Promise<{ queued: number }> {
+  const exists = await tx.selectFrom('appointments').select(['id', 'branchId', 'status', 'startAt']).where('organizationId', '=', orgId).where('id', '=', appointmentId).executeTakeFirst();
+  if (!exists) throw notFound('Appointment');
+  assertBranchAccess(auth, exists.branchId);
+  if (!['scheduled', 'confirmed', 'checked_in'].includes(exists.status) || !exists.startAt || exists.startAt.getTime() < Date.now()) {
+    throw new AppError(409, 'CONFLICT', 'Messages can only be sent for a booking that is still coming up.');
+  }
+  await ensureDefaultTemplates(tx, orgId);
+  const eventType = kind === 'confirmation' ? 'appointment_confirmation' : 'appointment_reminder';
+  const recent = await tx
+    .selectFrom('notifications')
+    .select('createdAt')
+    .where('organizationId', '=', orgId)
+    .where('sourceType', '=', 'appointment')
+    .where('sourceId', '=', appointmentId)
+    .where('eventType', '=', eventType)
+    .where('dedupeKey', 'like', '%:manual:%')
+    .where('status', 'not in', ['cancelled', 'skipped'])
+    .where('createdAt', '>', sql<Date>`now() - interval '10 minutes'`)
+    .executeTakeFirst();
+  if (recent) throw new AppError(429, 'RATE_LIMITED', 'This message was just sent. Please wait a few minutes before sending it again.');
+
+  const { appointment: a, variables } = await loadContext(tx, orgId, appointmentId);
+  const queued = await enqueueNotification(tx, {
+    orgId,
+    branchId: a.branchId,
+    customerId: a.customerId,
+    eventType,
+    sourceType: 'appointment',
+    sourceId: a.id,
+    variables,
+    createdBy: auth.userId || null,
+    dedupeKey: `appt:${a.id}:${kind}:manual:${Date.now()}`,
+  });
+  if (queued === 0) {
+    throw new AppError(409, 'CONFLICT', 'Nothing could be queued: the customer has opted out or has no WhatsApp or email on file, this message is switched off under Messages → Automations, or messaging is not connected yet.');
+  }
+  await audit(tx, auth, { action: `appointment.message_${kind}`, entityType: 'appointment', entityId: appointmentId, branchId: a.branchId, summary: `${kind === 'confirmation' ? 'Confirmation' : 'Reminder'} sent again for booking ${a.bookingNumber}` });
+  return { queued };
 }

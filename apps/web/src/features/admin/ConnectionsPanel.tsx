@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Plug, Plus, Send, Unplug } from 'lucide-react';
+import type { WhatsAppHealth } from '@salon/shared';
+import { Copy, Plug, Plus, RefreshCw, Send, Unplug } from 'lucide-react';
+import { Link } from 'react-router';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { toastError } from '@/app/providers';
@@ -12,16 +14,37 @@ import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
 import { fmtDateTime } from '@/lib/format';
 
-interface Connection { id: string; kind: string; provider: string; displayName: string; branchId: string | null; config: Record<string, string | number | boolean>; secretKeys: string[]; hasWebhookSecret: boolean; webhookUrl: string | null; status: string; lastSyncAt: string | null; lastSuccessAt: string | null; lastError: string | null }
-interface ConnectionList { items: Connection[]; platformChannels: string[] }
-interface FieldDef { key: string; label: string; where: 'config' | 'secret'; required?: boolean; placeholder?: string; hint?: string; type?: 'text' | 'number' | 'password' | 'bool' }
+interface Connection {
+  id: string;
+  kind: string;
+  provider: string;
+  displayName: string;
+  branchId: string | null;
+  config: Record<string, string | number | boolean>;
+  secretKeys: string[];
+  hasWebhookSecret: boolean;
+  webhookUrl: string | null;
+  webhookVerifyToken?: string | null;
+  health?: WhatsAppHealth | null;
+  /** WhatsApp: how many message wordings WhatsApp approved, is reviewing, rejected… (by status). */
+  whatsappTemplates?: Record<string, number> | null;
+  status: string;
+  lastSyncAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+}
+interface ConnectionList { items: Connection[]; platformChannels: string[]; mode?: string }
+interface CheckResult { ok: boolean; detail: string }
+interface FieldDef { key: string; label: string; where: 'config' | 'secret'; required?: boolean; placeholder?: string; hint?: string; type?: 'text' | 'number' | 'password' | 'bool'; /** Hidden under "More options": almost nobody needs it. */ advanced?: boolean }
 interface Kind { id: string; kind: string; provider: string; title: string; description: string; fields: FieldDef[]; testable: 'message' | 'device' | 'none' }
 
 const KINDS: Kind[] = [
-  { id: 'whatsapp', kind: 'whatsapp', provider: 'meta_cloud', title: 'WhatsApp', description: 'Send confirmations, reminders and receipts on WhatsApp Business (Meta Cloud API).', testable: 'message', fields: [
-    { key: 'phoneNumberId', label: 'Phone number ID', where: 'config', required: true, hint: 'From Meta Business → WhatsApp → API setup.' },
-    { key: 'accessToken', label: 'Access token', where: 'secret', required: true, type: 'password', hint: 'A permanent system-user token. Stored encrypted and never shown again.' },
-    { key: 'languageCode', label: 'Template language', where: 'config', placeholder: 'en' },
+  { id: 'whatsapp', kind: 'whatsapp', provider: 'meta_cloud', title: 'WhatsApp', description: 'Paste two things from Meta. The number is checked straight away, and every message is sent to WhatsApp for approval automatically.', testable: 'message', fields: [
+    { key: 'phoneNumberId', label: 'Phone number ID', where: 'config', required: true, hint: 'Meta → WhatsApp → API setup, under your number. A long number, not the phone number itself.' },
+    { key: 'accessToken', label: 'Access token', where: 'secret', required: true, type: 'password', hint: 'A permanent system-user token with the whatsapp_business_messaging and whatsapp_business_management permissions. Stored encrypted, never shown again.' },
+    { key: 'wabaId', label: 'WhatsApp Business Account ID', where: 'config', advanced: true, hint: 'Leave empty: it is found from the number. Fill it in only if the check asks for it.' },
+    { key: 'appSecret', label: 'App secret', where: 'secret', type: 'password', advanced: true, hint: 'Only for delivery ticks (delivered, read): Meta app → App settings → Basic → App secret.' },
+    { key: 'languageCode', label: 'Message language', where: 'config', placeholder: 'en', advanced: true, hint: 'The language your messages are written in (en, en_US, hi, …). English by default.' },
   ] },
   { id: 'email', kind: 'email', provider: 'smtp', title: 'Email', description: 'Send email through your own mail server (SMTP).', testable: 'message', fields: [
     { key: 'host', label: 'Mail server', where: 'config', required: true, placeholder: 'smtp.example.com' },
@@ -56,6 +79,16 @@ export function ConnectionsPanel() {
   const q = useQuery({ queryKey: ['integrations'], queryFn: () => api.get<ConnectionList>('/integrations') });
   const remove = useMutation({ mutationFn: (id: string) => api.delete(`/integrations/${id}`), onSuccess: () => { void client.invalidateQueries({ queryKey: ['integrations'] }); void client.invalidateQueries({ queryKey: ['notifications', 'summary'] }); toast.success('Disconnected'); }, onError: toastError });
   const rotate = useMutation({ mutationFn: (c: Connection) => api.post<{ webhookSecret: string }>(`/integrations/${c.id}/rotate-secret`).then((r) => ({ ...r, url: c.webhookUrl })), onSuccess: (r) => setRevealed({ url: r.url, secret: r.webhookSecret }), onError: toastError });
+  const check = useMutation({
+    mutationFn: (id: string) => api.post<CheckResult>(`/integrations/${id}/check`),
+    onSuccess: (r) => {
+      void client.invalidateQueries({ queryKey: ['integrations'] });
+      void client.invalidateQueries({ queryKey: ['notification-automations'] });
+      if (r.ok) toast.success(r.detail);
+      else toast.error(r.detail);
+    },
+    onError: toastError,
+  });
 
   return (
     <div className="space-y-5">
@@ -70,11 +103,12 @@ export function ConnectionsPanel() {
             <li key={c.id}>
               <Card className="h-full">
                 <div className="flex items-start justify-between gap-2"><div><h3 className="font-semibold">{c.displayName}</h3><p className="text-sm text-muted">{kind?.title ?? c.kind}</p></div><Badge tone={c.lastError ? 'warning' : c.status === 'active' ? 'success' : 'neutral'}>{c.lastError ? 'Needs attention' : c.status === 'active' ? 'Working' : 'Paused'}</Badge></div>
-                {c.lastError && <p className="mt-2 text-sm text-danger">{c.lastError}</p>}
+                {c.lastError && !c.health?.problems.length && <p className="mt-2 text-sm text-danger">{c.lastError}</p>}
                 <p className="mt-2 text-xs text-muted">{c.lastSuccessAt ? `Last worked ${fmtDateTime(c.lastSuccessAt, timezone)}` : 'Not used yet'}</p>
-                {c.webhookUrl && <p className="mt-2 break-all rounded-lg bg-surface-2 p-2 font-mono text-xs">{c.webhookUrl}</p>}
+                {c.kind === 'whatsapp' && c.provider === 'meta_cloud' ? <WhatsAppDetails c={c} mode={q.data?.mode} /> : c.webhookUrl && <p className="mt-2 break-all rounded-lg bg-surface-2 p-2 font-mono text-xs">{c.webhookUrl}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setEditing(c)}>Edit</Button>
+                  {c.kind === 'whatsapp' && c.provider === 'meta_cloud' && <Button size="sm" variant="outline" icon={<RefreshCw className="size-4" />} loading={check.isPending && check.variables === c.id} onClick={() => check.mutate(c.id)}>Check now</Button>}
                   {kind?.testable !== 'none' && <Button size="sm" variant="outline" icon={<Send className="size-4" />} onClick={() => setTesting(c)}>{kind?.testable === 'device' ? 'Check now' : 'Send a test'}</Button>}
                   {c.provider === 'push_webhook' && <Button size="sm" variant="ghost" loading={rotate.isPending} onClick={async () => { if (await confirm({ title: 'Create a new secret?', body: 'The device stops working until you enter the new secret on it.', confirmLabel: 'Create new secret', cancelLabel: 'Keep current' })) rotate.mutate(c); }}>New secret</Button>}
                   <Button size="sm" variant="ghost" icon={<Unplug className="size-4" />} onClick={async () => { if (await confirm({ title: `Disconnect “${c.displayName}”?`, body: kind?.kind === 'biometric' ? 'Attendance stops updating from this device. Past punches are kept.' : 'Messages on this channel stop being sent. Messages already sent are not affected.', confirmLabel: 'Disconnect', cancelLabel: 'Keep connected', tone: 'danger' })) remove.mutate(c.id); }}>Disconnect</Button>
@@ -143,20 +177,107 @@ function ConnectionModal({ kind, existing, onClose, onCreated }: { kind: Kind; e
       setError(e instanceof Error && !(e instanceof ApiError) ? e.message : friendlyError(e).message);
     },
   });
+  const renderField = (f: FieldDef) =>
+    f.type === 'bool' ? (
+      <Switch key={f.key} checked={!!values[f.key]} onCheckedChange={(v) => set(f.key, v)} label={f.label} />
+    ) : f.where === 'secret' ? (
+      <Field key={f.key} label={f.label} required={f.required && !existing?.secretKeys.includes(f.key)} optional={!f.required} error={errors[f.key]} hint={existing?.secretKeys.includes(f.key) ? 'Saved. Leave empty to keep it, or type a new one to replace it.' : f.hint}>
+        <Input type="password" autoComplete="new-password" placeholder={existing?.secretKeys.includes(f.key) ? '••••••••••' : undefined} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
+      </Field>
+    ) : (
+      <Field key={f.key} label={f.label} required={f.required} optional={!f.required} error={errors[f.key]} hint={f.hint}>
+        <Input type={f.type === 'number' ? 'number' : 'text'} inputMode={f.key === 'phoneNumberId' || f.key === 'wabaId' ? 'numeric' : undefined} placeholder={f.placeholder} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} />
+      </Field>
+    );
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={existing ? `Edit ${existing.displayName}` : `Connect ${kind.title}`} description={kind.description} persistent footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={() => save.mutate()}>{existing ? 'Save changes' : 'Connect'}</Button></>}>
       <div className="space-y-4">
         <FormError message={error} />
         <Field label="Name" required error={errors.displayName}><Input value={name} onChange={(e) => { setName(e.target.value); setErrors({}); }} /></Field>
-        {kind.fields.map((f) => f.type === 'bool'
-          ? <Switch key={f.key} checked={!!values[f.key]} onCheckedChange={(v) => set(f.key, v)} label={f.label} />
-          : f.where === 'secret'
-            ? <Field key={f.key} label={f.label} required={f.required && !existing?.secretKeys.includes(f.key)} optional={!f.required} error={errors[f.key]} hint={existing?.secretKeys.includes(f.key) ? 'Saved. Leave empty to keep it, or type a new one to replace it.' : f.hint}><Input type="password" autoComplete="new-password" placeholder={existing?.secretKeys.includes(f.key) ? '••••••••••' : undefined} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} /></Field>
-            : <Field key={f.key} label={f.label} required={f.required} optional={!f.required} error={errors[f.key]} hint={f.hint}><Input type={f.type === 'number' ? 'number' : 'text'} placeholder={f.placeholder} value={String(values[f.key] ?? '')} onChange={(e) => set(f.key, e.target.value)} /></Field>)}
+        {kind.fields.filter((f) => !f.advanced).map(renderField)}
+        {kind.fields.some((f) => f.advanced) && (
+          // Opened by itself when the check asks for one of these (for example the business account ID).
+          <details className="rounded-lg border border-line p-3" open={kind.fields.some((f) => f.advanced && errors[f.key])}>
+            <summary className="cursor-pointer text-sm font-medium">More options (usually not needed)</summary>
+            <div className="mt-3 space-y-4">{kind.fields.filter((f) => f.advanced).map(renderField)}</div>
+          </details>
+        )}
+        {kind.kind === 'whatsapp' && !existing && <p className="text-xs text-muted">When you press Connect, the number is checked with WhatsApp. Then every message switched on under Messages → Automations is sent to WhatsApp for approval, which usually takes a few minutes.</p>}
         {branches.length > 1 && kind.kind === 'biometric' && <Field label="Branch" hint="Which branch’s staff punch on this device."><Select value={branchId} onChange={(e) => setBranchId(e.target.value)}><option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>}
         <Switch checked={active} onCheckedChange={setActive} label="Use this connection" description="Switch off to pause it without losing the settings." />
       </div>
     </Modal>
+  );
+}
+
+const TEMPLATE_LABELS: Array<[string, string]> = [
+  ['approved', 'approved'],
+  ['pending', 'waiting for WhatsApp'],
+  ['rejected', 'rejected'],
+  ['error', 'need rewording'],
+  ['paused', 'paused'],
+  ['disabled', 'disabled'],
+];
+
+/** WhatsApp connection card: who it sends as, what WhatsApp says is blocking it, approvals, and the optional webhook. */
+function WhatsAppDetails({ c, mode }: { c: Connection; mode?: string }) {
+  const h = c.health;
+  const counts = c.whatsappTemplates ?? {};
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  if (mode && mode !== 'live') return <p className="mt-2 text-xs text-muted">Test mode: WhatsApp is not contacted, so nothing is checked or sent for approval yet.</p>;
+  return (
+    <div className="mt-3 space-y-3 text-sm">
+      {h ? (
+        <p>
+          Sends as <strong>{h.displayPhoneNumber ?? 'your number'}</strong>
+          {h.verifiedName && <span className="text-muted"> ({h.verifiedName})</span>}
+          {h.canSend === 'AVAILABLE' && <Badge className="ml-2" tone="success">WhatsApp lets it send</Badge>}
+          {h.canSend === 'LIMITED' && <Badge className="ml-2" tone="warning">Sending is limited</Badge>}
+          {h.canSend === 'BLOCKED' && <Badge className="ml-2" tone="danger">WhatsApp is blocking it</Badge>}
+        </p>
+      ) : (
+        <p className="text-muted">{c.lastError ? 'Fix the problem above (Edit), then press Check now.' : 'Not checked with WhatsApp yet. Press Check now.'}</p>
+      )}
+      {h && h.problems.length > 0 && (
+        <InlineNotice tone={h.canSend === 'BLOCKED' ? 'danger' : 'warning'} title={h.canSend === 'BLOCKED' ? 'WhatsApp accepts messages but does not deliver them until this is fixed (in Meta, not here)' : 'WhatsApp reports'}>
+          <ul className="list-disc space-y-1 pl-4">
+            {h.problems.map((p, i) => <li key={i}>{p.message}{p.fix && <span className="block text-xs">What to do: {p.fix}</span>}</li>)}
+          </ul>
+        </InlineNotice>
+      )}
+      <p>
+        Message wording:{' '}
+        {total === 0 ? (
+          <span className="text-muted">not sent to WhatsApp for approval yet{h?.wabaId ? '' : ' (waiting for the check)'}.</span>
+        ) : (
+          <span>{TEMPLATE_LABELS.filter(([k]) => counts[k]).map(([k, label]) => `${counts[k]} ${label}`).join(', ')}.</span>
+        )}{' '}
+        <Link to="/notifications/automations" className="font-medium text-primary hover:underline">See each message</Link>
+      </p>
+      {c.webhookUrl && (
+        <details className="rounded-lg border border-line p-2">
+          <summary className="cursor-pointer text-sm font-medium">Delivery ticks (optional)</summary>
+          <div className="mt-2 space-y-2 text-xs">
+            <p className="text-muted">To see delivered and read in the delivery log, open your Meta app → WhatsApp → Configuration → Webhook, enter these two values, and subscribe to <em>messages</em> and <em>message_template_status_update</em>. Then paste the App secret under Edit → More options.</p>
+            <CopyLine label="Callback URL" value={c.webhookUrl} />
+            {c.webhookVerifyToken && <CopyLine label="Verify token" value={c.webhookVerifyToken} />}
+            <p className={c.secretKeys.includes('appSecret') ? 'text-success' : 'text-muted'}>{c.secretKeys.includes('appSecret') ? 'App secret saved: delivery ticks are accepted.' : 'App secret not saved yet: delivery ticks are ignored until it is.'}</p>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function CopyLine({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="font-medium">{label}</p>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 break-all rounded-lg bg-surface-2 p-2 font-mono">{value}</p>
+        <Button size="sm" variant="outline" icon={<Copy className="size-3.5" />} onClick={() => { void navigator.clipboard.writeText(value).then(() => toast.success(`${label} copied`), () => toast.error('Could not copy. Select it and copy by hand.')); }}><span aria-hidden>Copy</span><span className="sr-only">Copy {label}</span></Button>
+      </div>
+    </div>
   );
 }
 

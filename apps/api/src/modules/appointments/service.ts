@@ -21,7 +21,7 @@ import type { Tx } from '../../db/tenant.js';
 import { createCustomerRecord, refreshCustomerStats } from '../customers/service.js';
 import { computeAvailability, type Interval } from '../scheduling/engine.js';
 import { effectiveBuffer, loadDayContext, loadServicesForBranch, loadStaffDays } from '../scheduling/loader.js';
-import { cancelAppointmentReminders, queueAppointmentMessages } from './messages.js';
+import { cancelAppointmentReminders, queueAppointmentMessages, queueVisitThankYou } from './messages.js';
 import { checkPackagesBought, planItems, summarizePlans, type ExistingItem, type ItemPlan } from './planner.js';
 import { bookingChanged, staffStarts } from '../staff-notifications/service.js';
 import { customValuesText, parseCustomValues, resolveCustomValues } from '../custom-fields/routes.js';
@@ -461,6 +461,7 @@ export async function changeStatus(tx: Tx, auth: AuthContext, id: string, input:
   if (restoring && a.startAt) {
     await queueAppointmentMessages(tx, auth, orgId, settings, id, 'confirmation', { reminders: true, message: false });
   }
+  if (to === 'completed') await queueVisitThankYou(tx, auth, orgId, id);
   if (['completed', 'cancelled', 'no_show'].includes(to) || ['completed', 'cancelled', 'no_show'].includes(from)) {
     await refreshCustomerStats(tx, orgId, a.customerId);
   }

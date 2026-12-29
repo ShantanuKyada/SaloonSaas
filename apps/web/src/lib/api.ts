@@ -51,7 +51,7 @@ export const onSessionLost = (fn: () => void) => {
 };
 
 const staleListeners = new Set<() => void>();
-/** Called when the server shows the signed-in user's situation changed under them (two-step sign-in became required). */
+/** Called when the server shows the signed-in user's situation changed under them (two-step sign-in became required, a screen was withdrawn). */
 export const onUserStale = (fn: () => void) => {
   staleListeners.add(fn);
   return () => staleListeners.delete(fn);
@@ -172,7 +172,8 @@ export async function request<T>(method: string, path: string, opts: RequestOpti
   }
   if (!res.ok || json.success === false) {
     // An owner switched the policy on while this person was working: reload who they are so the app moves them to the set-up screen.
-    if (json.errorCode === 'MFA_SETUP_REQUIRED') staleListeners.forEach((fn) => fn());
+    // Likewise when a screen was taken back into development while someone had the app open.
+    if (json.errorCode === 'MFA_SETUP_REQUIRED' || json.errorCode === 'SCREEN_NOT_RELEASED') staleListeners.forEach((fn) => fn());
     throw new ApiError(res.status, (json.errorCode as ErrorCode) ?? 'INTERNAL_ERROR', json.message ?? 'Something went wrong. Please try again.', json.details ?? {}, json.requestId);
   }
   return { data: json.data as T, meta: json.meta };

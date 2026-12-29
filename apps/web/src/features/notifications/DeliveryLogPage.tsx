@@ -26,6 +26,12 @@ const STATUS: Record<NotificationStatus, { label: string; tone: Tone }> = {
   cancelled: { label: 'Cancelled', tone: 'neutral' },
   skipped: { label: 'Not sent', tone: 'warning' },
 };
+/** In test mode "sent" only means the server wrote the message to its log, so it must not look like a delivery. */
+function StatusBadge({ n }: { n: NotificationLogItem }) {
+  if (n.provider === 'console' && ['sent', 'delivered', 'read'].includes(n.status)) return <Badge tone="warning">Test mode: not sent</Badge>;
+  return <Badge tone={STATUS[n.status].tone}>{STATUS[n.status].label}</Badge>;
+}
+
 const GROUPS: Record<string, { label: string; statuses: NotificationStatus[] }> = {
   all: { label: 'Every status', statuses: [] },
   failed: { label: 'Failed', statuses: ['failed'] },
@@ -69,7 +75,7 @@ export function Component() {
     { key: 'who', header: 'Customer', mobile: 'title', cell: (n) => <div><p className="font-medium">{n.customerName ?? 'Unknown'}</p><p className="text-xs text-muted">{n.recipient}</p></div> },
     { key: 'type', header: 'Message', hideBelow: 'md', cell: (n) => NOTIFICATION_EVENT_LABELS[n.eventType as NotificationEventType] ?? n.eventType },
     { key: 'channel', header: 'Sent by', hideBelow: 'md', cell: (n) => NOTIFICATION_CHANNEL_LABELS[n.channel] },
-    { key: 'status', header: 'Status', cell: (n) => <Badge tone={STATUS[n.status].tone}>{STATUS[n.status].label}</Badge> },
+    { key: 'status', header: 'Status', cell: (n) => <StatusBadge n={n} /> },
     { key: 'why', header: 'Details', hideBelow: 'lg', cell: (n) => <span className="line-clamp-1 text-muted">{n.lastError ?? n.statusReason ?? ''}</span> },
   ];
 
@@ -98,7 +104,7 @@ export function Component() {
       {open && (
         <Drawer open onOpenChange={(o) => !o && setOpen(null)} title={NOTIFICATION_EVENT_LABELS[open.eventType as NotificationEventType] ?? 'Message'} description={`${open.customerName ?? 'Unknown customer'} · ${NOTIFICATION_CHANNEL_LABELS[open.channel]} · ${open.recipient}`} footer={manage && (open.status === 'failed' || open.status === 'queued') ? <>{open.status === 'queued' && <Button variant="outline" icon={<XCircle className="size-4" />} loading={act.isPending} onClick={() => act.mutate({ id: open.id, action: 'cancel' })}>Cancel message</Button>}{open.status === 'failed' && <Button icon={<RotateCw className="size-4" />} loading={act.isPending} onClick={() => act.mutate({ id: open.id, action: 'retry' })}>Try again</Button>}</> : undefined}>
           <div className="space-y-4">
-            <Badge tone={STATUS[open.status].tone}>{STATUS[open.status].label}</Badge>
+            <StatusBadge n={open} />
             {(open.lastError || open.statusReason) && <InlineNotice tone={open.status === 'failed' ? 'danger' : 'info'}>{open.lastError ?? open.statusReason}</InlineNotice>}
             <p className="whitespace-pre-wrap rounded-xl bg-surface-2 p-4 text-sm">{open.body}</p>
             <dl className="divide-y divide-line text-sm">

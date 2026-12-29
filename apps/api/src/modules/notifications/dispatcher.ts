@@ -13,7 +13,9 @@ import {
   type NotificationProvider,
   type OutboundMessage,
   type ProviderConfig,
+  WhatsAppCloudProvider,
 } from '../../integrations/notifications/providers.js';
+import { planWhatsAppSend } from './whatsapp.js';
 
 // Delivery worker. Business code only INSERTs queued rows (see outbox.ts); this module claims them with
 // FOR UPDATE SKIP LOCKED, so any number of workers can run side by side without sending anything twice.
@@ -61,11 +63,20 @@ export async function resolveProvider(orgId: string, channel: NotificationChanne
 }
 
 /** Placeholder values in the order they appear in the template text (WhatsApp templates are positional). */
-function orderedVariables(body: string, event: string, variables: Record<string, unknown>): string[] {
+export function orderedVariables(body: string, event: string, variables: Record<string, unknown>): string[] {
   const known = new Set(TEMPLATE_VARIABLES[event as NotificationEventType] ?? []);
   const names = [...body.matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)].map((m) => m[1]!).filter((n) => known.has(n) || n in variables);
-  return names.map((n) => String(variables[n] ?? ''));
+  return names.map((n) => cleanParam(variables[n]));
 }
+
+/** WhatsApp refuses a value that is empty, or that holds line breaks, tabs or long runs of spaces. */
+export function cleanParam(value: unknown): string {
+  return String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {4,}/g, '   ').trim() || '-';
+}
+
+/** How long a message may wait for WhatsApp to approve its wording before it is given up. */
+const APPROVAL_WAIT_MS = 24 * 60 * 60 * 1000;
+const APPROVAL_RECHECK_MS = 5 * 60 * 1000;
 
 export interface DispatchStats {
   claimed: number;
@@ -117,14 +128,41 @@ export async function dispatchDue(limit = env.WORKER_BATCH_SIZE): Promise<Dispat
   return stats;
 }
 
-type Outcome = { kind: 'sent'; providerMessageId: string | null; provider: string } | { kind: 'skip'; reason: string } | { kind: 'retry'; reason: string; retryable: boolean };
+type Outcome =
+  | { kind: 'sent'; providerMessageId: string | null; provider: string; note?: string | null }
+  | { kind: 'skip'; reason: string }
+  | { kind: 'retry'; reason: string; retryable: boolean }
+  /** Not sent yet and not a failure: waiting for WhatsApp to approve the wording. Does not use up an attempt. */
+  | { kind: 'wait'; reason: string; createdAt: Date };
 
-async function deliver(id: string): Promise<'sent' | 'retried' | 'failed' | 'skipped'> {
+/** Sends one queued message right now. The worker uses it for every message it claims; tests use it to deliver just their own. */
+export async function deliver(id: string): Promise<'sent' | 'retried' | 'failed' | 'skipped'> {
   const n = await withSystem((tx) =>
     tx
       .selectFrom('notifications as n')
       .leftJoin('notificationTemplates as t', 't.id', 'n.templateId')
-      .select(['n.id', 'n.organizationId', 'n.customerId', 'n.channel', 'n.category', 'n.eventType', 'n.recipient', 'n.subject', 'n.body', 'n.templateVariables', 'n.sourceType', 'n.sourceId', 'n.attempts', 'n.maxAttempts', 't.providerTemplateName'])
+      .leftJoin('campaigns as c', 'c.id', 'n.campaignId')
+      .select([
+        'n.id',
+        'n.organizationId',
+        'n.customerId',
+        'n.channel',
+        'n.category',
+        'n.eventType',
+        'n.recipient',
+        'n.subject',
+        'n.body',
+        'n.templateVariables',
+        'n.sourceType',
+        'n.sourceId',
+        'n.campaignId',
+        'n.attempts',
+        'n.maxAttempts',
+        'n.createdAt',
+        't.providerTemplateName',
+        't.body as templateBody',
+        'c.body as campaignBody',
+      ])
       .where('n.id', '=', id)
       .executeTakeFirst(),
   );
@@ -147,6 +185,8 @@ async function deliver(id: string): Promise<'sent' | 'retried' | 'failed' | 'ski
   try {
     const provider = await resolveProvider(n.organizationId, channel);
     const variables = (n.templateVariables ?? {}) as Record<string, unknown>;
+    // The wording with its {{placeholders}}: the message template, or the campaign's own text.
+    const wording = n.templateBody ?? n.campaignBody ?? n.body;
     const message: OutboundMessage = {
       notificationId: n.id,
       organizationId: n.organizationId,
@@ -155,10 +195,33 @@ async function deliver(id: string): Promise<'sent' | 'retried' | 'failed' | 'ski
       subject: n.subject,
       body: n.body,
       providerTemplateName: n.providerTemplateName,
-      orderedVariables: orderedVariables(n.body, n.eventType, variables),
+      // The values come from the template (which still has its {{placeholders}}), not from the finished text.
+      orderedVariables: orderedVariables(wording, n.eventType, variables),
     };
+    let note: string | null = null;
+    // WhatsApp: a salon that did not type its own template name sends with the wording WhatsApp approved for it.
+    if (provider instanceof WhatsAppCloudProvider && !n.providerTemplateName) {
+      const plan = await planWhatsAppSend({
+        orgId: n.organizationId,
+        wabaId: provider.wabaId,
+        language: provider.languageCode,
+        eventType: n.eventType,
+        templateBody: wording,
+        isTest: n.sourceType === 'test',
+        isCampaign: !n.templateBody && !!n.campaignId,
+      });
+      if (plan.kind === 'wait') return await markOutcome(id, { kind: 'wait', reason: plan.reason, createdAt: n.createdAt }, n.attempts, n.maxAttempts);
+      if (plan.kind === 'fail') return await markOutcome(id, { kind: 'retry', reason: plan.reason, retryable: false }, n.attempts, n.maxAttempts);
+      if (plan.kind === 'template') {
+        message.providerTemplateName = plan.name;
+        message.providerTemplateLanguage = plan.language;
+        message.orderedVariables = plan.params.map((p) => cleanParam(variables[p]));
+      } else {
+        note = plan.note;
+      }
+    }
     const result = await provider.send(message);
-    outcome = { kind: 'sent', providerMessageId: result.providerMessageId, provider: provider.name };
+    outcome = { kind: 'sent', providerMessageId: result.providerMessageId, provider: provider.name, note };
     metrics.notificationsSent.inc({ channel });
   } catch (error) {
     metrics.notificationsFailed.inc({ channel });
@@ -202,10 +265,27 @@ async function markOutcome(id: string, outcome: Outcome, attempts = 1, maxAttemp
     if (outcome.kind === 'sent') {
       await tx
         .updateTable('notifications')
-        .set({ status: 'sent', sentAt: new Date(), provider: outcome.provider, providerMessageId: outcome.providerMessageId, lastError: null, statusReason: null, lockedUntil: null })
+        .set({ status: 'sent', sentAt: new Date(), provider: outcome.provider, providerMessageId: outcome.providerMessageId, lastError: null, statusReason: outcome.note ?? null, lockedUntil: null })
         .where('id', '=', id)
         .execute();
       return 'sent';
+    }
+    if (outcome.kind === 'wait') {
+      if (Date.now() - outcome.createdAt.getTime() > APPROVAL_WAIT_MS) {
+        await tx
+          .updateTable('notifications')
+          .set({ status: 'failed', failedAt: new Date(), lastError: outcome.reason.slice(0, 500), statusReason: 'WhatsApp did not approve the message wording within a day', lockedUntil: null })
+          .where('id', '=', id)
+          .execute();
+        return 'failed';
+      }
+      // Waiting is not a failed attempt: give the attempt back and look again in a few minutes.
+      await tx
+        .updateTable('notifications')
+        .set({ status: 'queued', attempts: Math.max(attempts - 1, 0), statusReason: outcome.reason.slice(0, 500), lastError: null, nextAttemptAt: new Date(Date.now() + APPROVAL_RECHECK_MS), lockedUntil: null })
+        .where('id', '=', id)
+        .execute();
+      return 'skipped';
     }
     if (outcome.kind === 'skip') {
       await tx.updateTable('notifications').set({ status: 'skipped', statusReason: outcome.reason, lockedUntil: null }).where('id', '=', id).execute();
@@ -232,15 +312,12 @@ async function markOutcome(id: string, outcome: Outcome, attempts = 1, maxAttemp
 const STATUS_RANK: Record<string, number> = { queued: 0, processing: 1, sent: 2, delivered: 3, read: 4 };
 
 /** Applies a delivery receipt from a provider webhook (sent → delivered → read, or failed). */
-export async function applyDeliveryStatus(args: { provider: string; providerMessageId: string; status: 'sent' | 'delivered' | 'read' | 'failed'; at: Date; error?: string }): Promise<boolean> {
+export async function applyDeliveryStatus(args: { provider: string; providerMessageId: string; status: 'sent' | 'delivered' | 'read' | 'failed'; at: Date; error?: string; orgId?: string }): Promise<boolean> {
   return withSystem(async (tx) => {
-    const row = await tx
-      .selectFrom('notifications')
-      .select(['id', 'status'])
-      .where('provider', '=', args.provider)
-      .where('providerMessageId', '=', args.providerMessageId)
-      .forUpdate()
-      .executeTakeFirst();
+    let query = tx.selectFrom('notifications').select(['id', 'status']).where('provider', '=', args.provider).where('providerMessageId', '=', args.providerMessageId);
+    // A salon's own webhook address may only update that salon's messages.
+    if (args.orgId) query = query.where('organizationId', '=', args.orgId);
+    const row = await query.forUpdate().executeTakeFirst();
     if (!row) return false;
     if (args.status === 'failed') {
       if (row.status === 'read') return true;

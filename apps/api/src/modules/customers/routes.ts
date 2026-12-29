@@ -424,7 +424,7 @@ r.get('/:id/360', { summary: 'Customer 360° view: history, spend, pending payme
     const communications = (
       await t
         .selectFrom('notifications')
-        .select(['id', 'createdAt', 'eventType', 'category', 'channel', 'recipient', 'status', 'statusReason', 'attempts', 'scheduledFor', 'sentAt', 'deliveredAt', 'readAt', 'lastError', 'body'])
+        .select(['id', 'createdAt', 'eventType', 'category', 'channel', 'recipient', 'status', 'statusReason', 'attempts', 'scheduledFor', 'sentAt', 'deliveredAt', 'readAt', 'lastError', 'provider', 'body'])
         .where('organizationId', '=', orgId)
         .where('customerId', '=', id)
         // Messages about another branch's bookings stay with that branch; salon-wide ones (offers, birthdays) show to all.
@@ -449,6 +449,7 @@ r.get('/:id/360', { summary: 'Customer 360° view: history, spend, pending payme
       deliveredAt: n.deliveredAt?.toISOString() ?? null,
       readAt: n.readAt?.toISOString() ?? null,
       lastError: n.lastError,
+      provider: n.provider,
       body: n.body,
     }));
 

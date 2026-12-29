@@ -7,6 +7,7 @@ import { CUSTOM_FIELD_ENTITIES, customFieldSchema, MAX_CUSTOM_FIELDS } from '../
 import { z } from 'zod';
 import { HOME_SCREENS, INTEGRATION_KINDS, TWO_FACTOR_REQUIREMENTS } from '../constants.js';
 import { ALL_PERMISSIONS } from '../permissions.js';
+import { SCREEN_STATUSES } from '../screen-releases.js';
 import {
   optionalEmail,
   optionalId,
@@ -50,6 +51,13 @@ export const mfaConfirmSchema = z.object({
   code: twoFactorCodeSchema,
 });
 export type MfaConfirmInput = z.infer<typeof mfaConfirmSchema>;
+
+/** The developer's release switch for one screen. */
+export const screenReleaseSchema = z.object({
+  status: z.enum(SCREEN_STATUSES),
+  note: z.string().trim().max(300).nullish().transform((v) => (v ? v : null)),
+});
+export type ScreenReleaseInput = z.input<typeof screenReleaseSchema>;
 
 export const changePasswordSchema = z
   .object({

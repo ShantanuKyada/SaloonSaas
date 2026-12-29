@@ -27,7 +27,7 @@ function guideFor(w: Wording, industry: Industry): Guide {
     staff: { text: `Add your ${lc(w.providers)}${setup.providerExamples ? ` (${setup.providerExamples})` : ''} so ${lc(w.clients)} can book them.`, to: '/staff', action: `Add ${lc(w.providers)}`, count: (c) => n(c.staff, w.provider, w.providers) },
     expertise: { text: `Choose who can do which ${lc(w.service)}. Booking only offers people who are ticked.`, to: '/staff/mapping', action: `Assign ${lc(w.services)}`, count: (c) => `${c.mappings} assignments` },
     hours: { text: 'Set each person’s weekly hours, breaks and days off.', to: '/staff/schedule', action: 'Set working hours', count: (c) => `${c.shifts} shifts set` },
-    messaging: { text: `Connect WhatsApp, email or SMS so ${lc(w.clients)} get confirmations and reminders. You can do this later.`, to: '/settings?tab=connections', action: 'Connect messaging', count: (c) => `${c.messaging} connected` },
+    messaging: { text: `Connect WhatsApp, email or SMS so ${lc(w.clients)} get confirmations and reminders. WhatsApp needs only its Phone number ID and access token from Meta; message approval is handled for you. You can do this later.`, to: '/settings?tab=connections', action: 'Connect messaging', count: (c) => `${c.messaging} connected` },
     ready: { text: `Everything above is optional to finish, but you are ready to take bookings as soon as ${lc(w.services)}, ${lc(w.providers)} and their hours exist.`, to: '/appointments/calendar', action: 'Open the calendar' },
   };
 }

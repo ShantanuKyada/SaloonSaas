@@ -192,6 +192,8 @@ export const NOTIFICATION_EVENT_TYPES = [
   'birthday',
   're_engagement',
   'staff_new_booking',
+  'visit_thank_you',
+  'invoice_sent',
 ] as const;
 export type NotificationEventType = (typeof NOTIFICATION_EVENT_TYPES)[number];
 export const NOTIFICATION_EVENT_LABELS: Record<NotificationEventType, string> = {
@@ -205,6 +207,8 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEventType, string> = 
   birthday: 'Birthday wishes',
   re_engagement: 'We miss you',
   staff_new_booking: 'New booking (team)',
+  visit_thank_you: 'Thank you after the visit',
+  invoice_sent: 'Bill sent to the customer',
 };
 export const NOTIFICATION_EVENT_CATEGORY: Record<NotificationEventType, NotificationCategory> = {
   appointment_confirmation: 'appointment',
@@ -217,6 +221,8 @@ export const NOTIFICATION_EVENT_CATEGORY: Record<NotificationEventType, Notifica
   birthday: 'offers',
   re_engagement: 'offers',
   staff_new_booking: 'appointment',
+  visit_thank_you: 'appointment',
+  invoice_sent: 'receipt',
 };
 
 export const NOTIFICATION_STATUSES = [

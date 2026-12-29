@@ -1,9 +1,10 @@
-import type { Permission, PageMeta } from '@salon/shared';
+import { BRAND, screenForApiBase, type Permission, type PageMeta } from '@salon/shared';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { z, type ZodType } from 'zod';
 import { withTenant, type Tx } from '../db/tenant.js';
 import { authenticateBearer, systemContext, type AuthContext } from './auth-context.js';
 import { AppError, validationError } from './errors.js';
+import { isScreenLive } from './releases.js';
 
 // A thin layer over Express that gives every endpoint the same shape:
 // authenticate → check permissions → validate params/query/body → run handler in a tenant transaction →
@@ -94,6 +95,8 @@ function requestMeta(req: Request) {
 
 export function createRouter(basePath: string, tag: string) {
   const router = Router();
+  // The screen these endpoints belong to alone, if any: while that screen is in development only developers may call them.
+  const screen = screenForApiBase(basePath);
 
   function register<B extends ZodType | undefined, Q extends ZodType | undefined>(
     method: RouteSpec['method'],
@@ -136,6 +139,10 @@ export function createRouter(basePath: string, tag: string) {
         }
         if (ctxAuth.mfaSetupRequired && !options.allowUnenrolled) {
           throw new AppError(403, 'MFA_SETUP_REQUIRED', 'Your salon requires two-step sign-in. Set it up to continue.');
+        }
+        // Platform administrators (the developer, also inside a salon in support mode) may use screens still in development.
+        if (screen && !ctxAuth.isPlatformAdmin && !(await isScreenLive(screen))) {
+          throw new AppError(403, 'SCREEN_NOT_RELEASED', `This part of ${BRAND.full} is not available yet. It is still being finished.`);
         }
         if (permissions.length && !permissions.some((p) => ctxAuth.permissions.has(p))) {
           throw new AppError(403, 'FORBIDDEN', "You don't have permission to do this. Ask your manager or salon owner for access.");

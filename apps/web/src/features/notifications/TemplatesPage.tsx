@@ -1,4 +1,4 @@
-import { NOTIFICATION_CHANNEL_LABELS, type NotificationChannel } from '@salon/shared';
+import { NOTIFICATION_CHANNEL_LABELS, type NotificationChannel, type WhatsAppTemplateState } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -13,11 +13,23 @@ import { friendlyError } from '@/lib/errors';
 import { useDebounced } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
-interface Template { id: string; eventType: string; eventLabel: string; channel: NotificationChannel; name: string; subject: string | null; body: string; isActive: boolean; providerTemplateName: string | null; variables: string[] }
+interface Template { id: string; eventType: string; eventLabel: string; channel: NotificationChannel; name: string; subject: string | null; body: string; isActive: boolean; providerTemplateName: string | null; variables: string[]; whatsappApproval: WhatsAppTemplateState | null }
+/** WhatsApp approval, shown next to each WhatsApp wording (submitted automatically on save). */
+const APPROVAL_BADGE: Partial<Record<WhatsAppTemplateState['status'], { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }>> = {
+  approved: { label: 'Approved by WhatsApp', tone: 'success' },
+  pending: { label: 'Waiting for WhatsApp approval', tone: 'warning' },
+  not_submitted: { label: 'Being sent for approval', tone: 'warning' },
+  rejected: { label: 'Rejected by WhatsApp', tone: 'danger' },
+  paused: { label: 'Paused by WhatsApp', tone: 'danger' },
+  disabled: { label: 'Disabled by WhatsApp', tone: 'danger' },
+  error: { label: 'Needs rewording', tone: 'danger' },
+  manual: { label: 'Your own Meta template', tone: 'neutral' },
+};
+
 interface Preview { body: string; subject: string | null; unknownPlaceholders: string[] }
 
 const VARIABLE_LABEL: Record<string, string> = {
-  customerName: 'Customer name', salonName: 'Salon name', branchName: 'Branch', services: 'Services', date: 'Date', time: 'Time', staff: 'Team member', bookingNumber: 'Booking number', branchPhone: 'Branch phone', manageLink: 'Manage link', amount: 'Amount', receiptNumber: 'Receipt number', method: 'Payment method', balance: 'Balance', message: 'Your message', daysSinceLastVisit: 'Days since last visit',
+  customerName: 'Customer name', salonName: 'Salon name', branchName: 'Branch', services: 'Services', date: 'Date', time: 'Time', staff: 'Team member', bookingNumber: 'Booking number', branchPhone: 'Branch phone', manageLink: 'Manage link', amount: 'Amount', receiptNumber: 'Receipt number', billNumber: 'Bill number', paid: 'Paid so far', method: 'Payment method', balance: 'Balance', message: 'Your message', daysSinceLastVisit: 'Days since last visit',
 };
 
 /** The words behind every automatic message. Staff see the sample result as they type, so nothing goes out untested. */
@@ -51,7 +63,7 @@ export function Component() {
               {items.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1 basis-64">
-                    <div className="mb-1 flex items-center gap-2"><Badge tone="primary">{NOTIFICATION_CHANNEL_LABELS[t.channel]}</Badge>{!t.isActive && <Badge>Switched off</Badge>}</div>
+                    <div className="mb-1 flex items-center gap-2"><Badge tone="primary">{NOTIFICATION_CHANNEL_LABELS[t.channel]}</Badge>{!t.isActive && <Badge>Switched off</Badge>}{t.whatsappApproval && APPROVAL_BADGE[t.whatsappApproval.status] && <Badge tone={APPROVAL_BADGE[t.whatsappApproval.status]!.tone}>{APPROVAL_BADGE[t.whatsappApproval.status]!.label}</Badge>}</div>{t.whatsappApproval?.reason && <p className="mb-1 text-xs text-danger">{t.whatsappApproval.reason}</p>}
                     <p className={cn('whitespace-pre-wrap text-sm text-muted', manage && 'line-clamp-2')}>{t.body}</p>
                   </div>
                   {manage && <Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEditing(t)}>Edit</Button>}
@@ -105,7 +117,7 @@ function TemplateDrawer({ template, onClose }: { template: Template; onClose: ()
           {template.variables.map((v) => <Button key={v} type="button" size="sm" variant="soft" onClick={() => insert(v)}>{VARIABLE_LABEL[v] ?? v}</Button>)}
         </div>
         {unknown.length > 0 && <InlineNotice tone="danger" title="Unknown placeholder">{unknown.map((u) => `{{${u}}}`).join(', ')} cannot be used in this message. Remove it or pick one from the list above.</InlineNotice>}
-        {template.channel === 'whatsapp' && <Field label="WhatsApp approved template name" optional hint="WhatsApp requires pre-approved templates for business-started messages. Enter the name exactly as approved by Meta."><Input value={providerName} onChange={(e) => setProviderName(e.target.value)} /></Field>}
+        {template.channel === 'whatsapp' && <Field label="WhatsApp approved template name" optional hint="Leave empty: your wording is sent to WhatsApp for approval automatically when you save. Only fill this in to use a template you created in Meta yourself."><Input value={providerName} onChange={(e) => setProviderName(e.target.value)} /></Field>}
         <div>
           <p className="mb-1.5 text-sm font-medium">What the customer sees (sample data)</p>
           <div aria-live="polite" className="rounded-2xl rounded-tl-sm bg-primary-soft p-4 text-sm text-primary-soft-fg">

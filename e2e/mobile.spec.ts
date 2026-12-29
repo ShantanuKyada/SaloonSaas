@@ -64,6 +64,16 @@ test.describe('On a phone', () => {
     });
   }
 
+  // The smallest phones: an owner who can switch branches has the widest top bar, so it is the case most likely to overflow.
+  for (const path of ['/dashboard', '/appointments']) {
+    test(`${path} fits a 375 px phone for an owner with several branches`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await signInAs(page, USERS.owner, path);
+      await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+      await noSidewaysScroll(page);
+    });
+  }
+
   test('online booking works with one thumb', async ({ page }) => {
     await page.goto('/book/glow');
     await expect(page.getByRole('heading', { name: 'Glow Salon Group' })).toBeVisible();

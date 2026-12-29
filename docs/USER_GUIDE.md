@@ -147,6 +147,11 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
 * **Users & roles:** add logins, choose branches, and tailor what each role can do. Temporary passwords must be changed at first
   sign-in. Switching a person off signs them out immediately. The *Two-step sign-in* column shows who has it on, and
   **Reset two-step sign-in** in a person's menu switches it off for someone who lost their phone (see below).
+* **Messages → Automations:** every message the salon sends by itself, with a switch per channel (WhatsApp, email, SMS), a
+  **Send a test** to your own phone, and how each one did in the last 7 days. Each WhatsApp message shows whether WhatsApp
+  has approved its wording; wording is sent for approval by itself when WhatsApp is connected, when a message is switched
+  on and when it is edited. Connecting WhatsApp takes two values from Meta (Phone number ID and access token), explained in
+  [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md).
 * **Activity log:** who changed what and when, with before and after values (prices, settings, bills, attendance corrections,
   downloads).
 * **Settings:** appointment slot length, booking window, tax and rounding, bill numbering, reminders and quiet hours, what team
@@ -215,6 +220,19 @@ just like five wrong passwords.
 **Other things on this screen.** *Make new recovery codes* replaces all the old ones, so use it when only a few are left or if
 someone may have seen them (it asks for your password and a current code). *Turn off two-step sign-in* also asks for both, and
 is not offered if your salon requires it for your role.
+
+## Everyone: messages to customers
+
+Customers are messaged for you, by WhatsApp or email depending on what they agreed to:
+
+* **A booking confirmation** goes out as soon as a booking is made, and **reminders** before the appointment. On an appointment,
+  *More actions → Send confirmation again* or *Send reminder now* sends one on request (not twice within ten minutes).
+* **A payment receipt** goes out when a payment is received. On **Billing → Pending payments**, **Remind** sends a payment
+  reminder; on a bill, **Send bill** sends its number, total, what was paid and what is due.
+* A **thank-you after the visit** is available but off until the owner switches it on.
+
+If a customer has no WhatsApp or email on file, or has opted out, the button tells you why nothing was sent. **Messages →
+Delivery log** shows every message and what happened to it.
 
 ## Stylist: My day
 

@@ -160,6 +160,7 @@ export const SALON_PASSWORD = 'E2eSalon#2026';
 
 export interface Salon {
   id: string;
+  name: string;
   code: string;
   branchId: string;
   ownerEmail: string;
@@ -175,8 +176,9 @@ export async function provisionSalon(request: APIRequestContext, opts: { industr
   const platform = await apiAs(request, USERS.platform);
   const code = `e2e-${Math.random().toString(36).slice(2, 8)}`;
   const ownerEmail = `owner-${code}@e2e.test`;
+  const name = `E2E Salon ${code}`;
   const created = await platform.post<{ organizationId: string; branchId: string }>('/platform/organizations', {
-    name: `E2E Salon ${code}`,
+    name,
     code,
     ...(opts.industry ? { industry: opts.industry } : {}),
     // A known password the tests sign in with, not a temporary one.
@@ -185,6 +187,7 @@ export async function provisionSalon(request: APIRequestContext, opts: { industr
   });
   return {
     id: created.organizationId,
+    name,
     code,
     branchId: created.branchId,
     ownerEmail,
@@ -226,4 +229,16 @@ export async function retireStaff(api: Api, id: string): Promise<void> {
     calendarColor: s.calendarColor, calendarOrder: s.calendarOrder, isBookable: false, onlineBookable: false, commissionType: s.commissionType ?? 'none', commissionValue: s.commissionValue ?? 0, notes: s.notes,
     expertiseIds: (s.expertise as Array<{ id: string }>).map((e) => e.id),
   });
+}
+
+/**
+ * Signs in as the developer (the platform administrator) and opens a salon in support mode, landing on that salon's home
+ * screen. Developers see screens still in development there too.
+ */
+export async function openSalonInSupportMode(page: Page, salon: { code: string; name: string }): Promise<void> {
+  await signInAs(page, USERS.platform, '/platform/salons');
+  await page.getByRole('searchbox').fill(salon.code);
+  await page.getByRole('table').getByText(salon.name, { exact: true }).click();
+  await page.getByRole('button', { name: 'Open salon (support mode)' }).click();
+  await expect(page.getByText(`Support mode: ${salon.name}.`)).toBeVisible();
 }

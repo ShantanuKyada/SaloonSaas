@@ -12,6 +12,8 @@ test.describe('Reports', () => {
     // A range that always has data (on the 1st of a month the default "this month" is still empty).
     await page.goto(`/reports/revenue-daily?from=${dateInDays(-60)}&to=${dateInDays(0)}`);
 
+    // The demo history ends where it was generated, so the current month can be empty: use a month that has bills.
+    await page.getByRole('button', { name: 'Last month' }).click();
     const table = page.getByRole('table');
     await expect(table.getByRole('columnheader').first()).toBeVisible();
     await expect(table.getByRole('cell', { name: 'Total', exact: true })).toBeVisible();

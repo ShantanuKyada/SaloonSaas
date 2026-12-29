@@ -3,7 +3,7 @@ import { BrandGlyph, BrandLockup } from '@/components/common/Brand';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
-import { useCan, useFeature, useScreen, useUser } from '@/lib/auth';
+import { useCan, useFeature, useReleases, useScreen, useUser } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { useWording } from '@/lib/wording';
 import { visibleNav, type NavGroup } from './nav';
@@ -48,6 +48,7 @@ function Group({ group, open, onToggle, onNavigate }: { group: NavGroup; open: b
 
 function Item({ item, onNavigate, top }: { item: NavGroup['items'][number]; onNavigate?: () => void; top?: boolean }) {
   const Icon = item.icon;
+  const releases = useReleases();
   return (
     <NavLink
       to={item.to}
@@ -58,8 +59,14 @@ function Item({ item, onNavigate, top }: { item: NavGroup['items'][number]; onNa
       {top && Icon && <Icon className="size-[18px]" aria-hidden />}
       {item.label}
       {item.screen === 'support' && <SupportUnreadBadge />}
+      {releases.developer && releases.inDevelopment(item.screen) && <DevMark />}
     </NavLink>
   );
+}
+
+/** Shown to developers next to a screen that is not released yet; everyone else does not see the screen at all. */
+export function DevMark() {
+  return <span className="ml-auto rounded bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning">In development</span>;
 }
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {

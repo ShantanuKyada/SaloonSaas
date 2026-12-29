@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bug, Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Keyboard, KeyRound, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
+import { Bug, Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Hammer, Keyboard, KeyRound, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
@@ -9,7 +9,7 @@ import { Avatar, Badge, InlineNotice, Spinner } from '@/components/ui/display';
 import { Menu } from '@/components/ui/overlay';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
-import { useAuth, useCan, useFeature, useScreen, useUser } from '@/lib/auth';
+import { useAuth, useCan, useFeature, useReleases, useScreen, useUser } from '@/lib/auth';
 import { BRAND, lc, needsAttention, screenForPath, SCREENS } from '@salon/shared';
 import { fmtDay } from '@/lib/format';
 import { visibleNav } from './nav';
@@ -426,6 +426,7 @@ function PlatformShell() {
               <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Dashboard</NavLink>
               <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Salons</NavLink>
               <NavLink to="/platform/support" className={({ isActive }) => cn('flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Support<PlatformSupportBadge /></NavLink>
+              <NavLink to="/platform/screens" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted hover:text-fg')}>Screens</NavLink>
             </nav>
           )}
         </div>
@@ -445,10 +446,11 @@ function PlatformShell() {
         </div>
       </header>
       {user.isPlatformAdmin && (
-        <nav aria-label="Platform sections" className="flex gap-1 border-b border-line bg-surface px-4 py-2 sm:hidden">
+        <nav aria-label="Platform sections" className="flex gap-1 overflow-x-auto border-b border-line bg-surface px-4 py-2 sm:hidden">
           <NavLink to="/platform" end className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Dashboard</NavLink>
           <NavLink to="/platform/salons" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Salons</NavLink>
           <NavLink to="/platform/support" className={({ isActive }) => cn('flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Support<PlatformSupportBadge /></NavLink>
+          <NavLink to="/platform/screens" className={({ isActive }) => cn('rounded-lg px-3 py-1.5 text-sm font-medium', isActive ? 'bg-primary-soft text-primary-soft-fg' : 'text-muted')}>Screens</NavLink>
         </nav>
       )}
       <main className="mx-auto max-w-6xl px-4 py-6">
@@ -460,19 +462,34 @@ function PlatformShell() {
   );
 }
 
-/** Screens the platform hid from this role: the address shows a short explanation instead of the page. */
+/**
+ * Screens the platform hid from this role, and screens still in development (for everyone but a developer): the address
+ * shows a short explanation instead of the page. The API refuses a screen's own endpoints too while it is in development.
+ */
 function ScreenGate() {
   const { pathname } = useLocation();
   const shown = useScreen();
+  const releases = useReleases();
   const can = useCan();
   const featureOn = useFeature();
   const screen = screenForPath(pathname);
   if (!screen || shown(screen)) return <Outlet />;
   const first = visibleNav((p) => can(p), featureOn, shown)[0]?.items[0];
+  const unreleased = !releases.available(screen);
   return (
     <div className="mx-auto max-w-md py-16 text-center">
-      <h1 className="text-xl font-semibold">This screen is not available for your role</h1>
-      <p className="mt-2 text-muted">{SCREENS[screen].label} is switched off for your role in this salon. Ask your salon owner if you need it.</p>
+      {unreleased ? (
+        <>
+          <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-surface-2 text-muted"><Hammer className="size-6" aria-hidden /></span>
+          <h1 className="text-xl font-semibold">{SCREENS[screen].label} is not ready yet</h1>
+          <p className="mt-2 text-muted">We are still finishing this part of {BRAND.full}. You will find it here as soon as it is released.</p>
+        </>
+      ) : (
+        <>
+          <h1 className="text-xl font-semibold">This screen is not available for your role</h1>
+          <p className="mt-2 text-muted">{SCREENS[screen].label} is switched off for your role in this salon. Ask your salon owner if you need it.</p>
+        </>
+      )}
       {first && <div className="mt-6"><ButtonLink to={first.to}>Go to {first.label}</ButtonLink></div>}
     </div>
   );

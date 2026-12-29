@@ -44,6 +44,8 @@ const schema = z
     WHATSAPP_API_KEY: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
     WHATSAPP_API_VERSION: z.string().default('v21.0'),
+    /** Meta's Graph API address. Only tests change it (they point it at a stand-in for Meta). */
+    WHATSAPP_GRAPH_URL: z.string().url().default('https://graph.facebook.com'),
     WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
     WHATSAPP_APP_SECRET: z.string().optional(),
     EMAIL_PROVIDER: z.enum(['smtp', 'none']).default('none'),

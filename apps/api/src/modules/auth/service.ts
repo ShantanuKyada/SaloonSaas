@@ -7,6 +7,7 @@ import { ACCESS_TOKEN_KEY, getPrincipal, invalidatePrincipal, systemContext, typ
 import { randomToken, sha256 } from '../../core/crypto.js';
 import { AppError } from '../../core/errors.js';
 import { logger } from '../../core/logger.js';
+import { developmentScreens } from '../../core/releases.js';
 import { metrics } from '../../core/metrics.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from '../../core/passwords.js';
 import { withSystem, withTenant, type Tx } from '../../db/tenant.js';
@@ -319,6 +320,8 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
   // A support session's principal comes with its token; everyone else's is looked up by user.
   const principal = current?.supportMode ? current : await getPrincipal(userId);
   if (!principal) throw new AppError(401, 'ACCOUNT_DISABLED', 'This account is disabled.');
+  // Read before the transaction below so one request never holds two database connections at once.
+  const screensInDevelopment = await developmentScreens();
   return withSystem(async (tx) => {
     const user = await tx
       .selectFrom('users')
@@ -424,6 +427,8 @@ export async function buildSession(userId: string, current?: AuthContext, suppor
       hiddenScreens,
       support: principal.supportMode && organization ? { organizationName: organization.name, expiresAt: (supportExpiresAt ?? new Date(Date.now() + SUPPORT_SESSION_SECONDS * 1000)).toISOString() } : null,
       twoFactor: await twoFactorState(tx, principal),
+      developer: principal.isPlatformAdmin,
+      developmentScreens: screensInDevelopment,
       preferences,
     };
   });

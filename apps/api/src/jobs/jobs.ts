@@ -9,6 +9,7 @@ import { refreshCustomerStats } from '../modules/customers/service.js';
 import { launchCampaign } from '../modules/notifications/campaigns.js';
 import { reapStuck } from '../modules/notifications/dispatcher.js';
 import { enqueueNotification } from '../modules/notifications/outbox.js';
+import { syncAllWhatsApp } from '../modules/notifications/whatsapp.js';
 import type { BranchRow } from '../core/validation.js';
 
 // Background jobs. Each is idempotent and safe to run on several worker instances: the scheduler elects one runner
@@ -33,6 +34,13 @@ export const jobs: JobDefinition[] = [
     name: 'notifications.reap_stuck',
     everyMs: MIN,
     run: async () => ({ requeued: await reapStuck() }),
+  },
+  {
+    // Every salon's WhatsApp: re-check the number with Meta now and then, submit wording that was never sent for approval,
+    // and follow approvals (the webhook makes them instant; this catches salons without one).
+    name: 'whatsapp.sync',
+    everyMs: 5 * MIN,
+    run: () => syncAllWhatsApp(),
   },
   {
     name: 'campaigns.launch_scheduled',

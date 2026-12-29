@@ -95,6 +95,7 @@ export function buildNav(w: Wording): NavGroup[] {
     label: 'Messages',
     icon: Bell,
     items: [
+      { label: 'Automations', to: '/notifications/automations', screen: 'automations', any: ['notifications.view', 'notifications.manage'] },
       { label: 'Message templates', to: '/notifications/templates', screen: 'templates', any: ['notifications.view', 'notifications.manage'] },
       { label: 'Campaigns', to: '/notifications/campaigns', screen: 'campaigns', any: ['campaigns.manage'] },
       { label: 'Delivery log', to: '/notifications/logs', screen: 'delivery_log', any: ['notifications.view'] },

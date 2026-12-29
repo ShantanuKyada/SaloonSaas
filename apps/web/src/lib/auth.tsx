@@ -1,7 +1,7 @@
 import type { FeatureKey, LoginResponse, MfaChallenge, Permission, ScreenKey, SessionUser } from '@salon/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, onSessionLost, onSupportEnded, onUserStale, refreshSession, setAccessToken, setRefreshHandler, setSupportMode, type RefreshResult } from './api';
+import { api, getAccessToken, onSessionLost, onSupportEnded, onUserStale, refreshSession, setAccessToken, setRefreshHandler, setSupportMode, type RefreshResult } from './api';
 import { readStored, removeStored, writeStored } from './storage';
 
 type Status = 'loading' | 'anonymous' | 'authenticated';
@@ -79,9 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionExpired(true);
       client.clear();
     });
-    const stopStale = onUserStale(() => {
-      void api.get<SessionUser>('/auth/me').then(setUser, () => undefined);
-    });
+    const reload = () => void api.get<SessionUser>('/auth/me').then(setUser, () => undefined);
+    const stopStale = onUserStale(reload);
+    // Which screens are released can change while the app is open: look again when the person comes back to the tab.
+    let lastLook = Date.now();
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !getAccessToken() || Date.now() - lastLook < 60_000) return;
+      lastLook = Date.now();
+      reload();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     // Back from a reload inside a salon (support mode): use that session, not the platform one.
     const support = storedSupport();
     if (support) {
@@ -106,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       stop();
       stopStale();
+      document.removeEventListener('visibilitychange', onVisible);
       if (timer.current) clearTimeout(timer.current);
     };
   }, [apply, client]);
@@ -211,11 +219,34 @@ export function useCan(): (permission: Permission | Permission[]) => boolean {
   return useCallback((p) => (Array.isArray(p) ? p.some((x) => set.has(x)) : set.has(p)), [set]);
 }
 
-/** Is this screen shown to the user's role? (The platform can hide screens per salon and role.) */
+/**
+ * Is this screen shown to the user? The platform can hide screens per salon and role, and a screen still in development
+ * (see useReleases) is shown to developers only.
+ */
 export function useScreen(): (screen: ScreenKey) => boolean {
   const { user } = useAuth();
   const hidden = user?.hiddenScreens;
-  return useCallback((key) => !hidden?.includes(key), [hidden]);
+  const unfinished = user?.developer ? undefined : user?.developmentScreens;
+  return useCallback((key) => !hidden?.includes(key) && !unfinished?.includes(key), [hidden, unfinished]);
+}
+
+/**
+ * Which screens are still in development (see screen-releases). Everyone but a developer is kept away from them; a
+ * developer, also inside a salon in support mode, sees them marked. useScreen already leaves them out for everyone else.
+ */
+export function useReleases() {
+  const { user } = useAuth();
+  return useMemo(() => {
+    const unfinished = new Set<string>(user?.developmentScreens ?? []);
+    const developer = user?.developer ?? false;
+    return {
+      developer,
+      /** Still in development (a developer sees these marked, nobody else sees them at all). */
+      inDevelopment: (key: ScreenKey) => unfinished.has(key),
+      /** May this person open the screen, as far as releases go? */
+      available: (key: ScreenKey) => developer || !unfinished.has(key),
+    };
+  }, [user]);
 }
 
 /** Is this feature switched on for the user's salon? (The platform can switch features off per salon.) */

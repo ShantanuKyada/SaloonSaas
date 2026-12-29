@@ -97,6 +97,7 @@ const routes: RouteObject[] = [
 
           // Messages
           guarded(['notifications.view', 'notifications.manage'], [
+            { path: 'notifications/automations', ...page(() => import('@/features/notifications/AutomationsPage'), 'Automations') },
             { path: 'notifications/templates', ...page(() => import('@/features/notifications/TemplatesPage'), 'Message templates') },
             { path: 'notifications/logs', ...page(() => import('@/features/notifications/DeliveryLogPage'), 'Delivery') },
           ]),
@@ -123,6 +124,7 @@ const routes: RouteObject[] = [
               { path: 'platform/salons/:id', ...page(() => import('@/features/platform/SalonDetailPage'), 'Salon') },
               { path: 'platform/support', ...page(() => import('@/features/platform/SupportInboxPage'), 'Support') },
               { path: 'platform/support/:id', ...page(() => import('@/features/platform/PlatformTicketPage'), 'Ticket') },
+              { path: 'platform/screens', ...page(() => import('@/features/platform/ScreenReleasesPage'), 'Screen releases') },
             ],
           },
 
