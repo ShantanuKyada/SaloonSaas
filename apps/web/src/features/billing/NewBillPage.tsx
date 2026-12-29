@@ -1,21 +1,24 @@
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type InvoiceDto, type InvoiceLineInput, type InvoicePreview, type PaymentMethod } from '@salon/shared';
+import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type CustomerMembershipDto, type InvoiceDto, type InvoiceLineInput, type InvoicePreview, type PaymentMethod } from '@salon/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Gift, Package, Plus, Trash2, Wallet } from 'lucide-react';
+import { Crown, Gift, Package, Plus, Trash2, Wallet } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Money, useMoney } from '@/components/common/badges';
 import { CustomerPicker, toPicked, useCustomer360, type PickedCustomer } from '@/components/common/CustomerPicker';
+import { MemberCard, renewFrom } from '@/components/common/MemberCard';
 import { ServicePicker } from '@/components/common/ServicePicker';
 import { Button, IconButton } from '@/components/ui/button';
 import { Badge, Card, CardHeader, EmptyState, InlineNotice, PageHeader, Skeleton } from '@/components/ui/display';
 import { Checkbox, Field, Input, MoneyInput, Segmented, Select, Switch, Textarea } from '@/components/ui/form';
 import { Modal } from '@/components/ui/overlay';
 import { api, ApiError, newIdempotencyKey } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useFeature } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { friendlyError } from '@/lib/errors';
+import { fmtDay, monthsLabel } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
-import { useServices, useStaffList } from '@/lib/queries';
+import { sellableAt, usePackages } from '@/lib/packages';
+import { useCustomerMembership, useMembershipPlans, useServices, useStaffList } from '@/lib/queries';
 
 type Line = InvoiceLineInput & { key: string };
 interface PaymentPart {
@@ -30,6 +33,7 @@ export function Component() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const can = useCan();
+  const featureOn = useFeature();
   const money = useMoney();
   const { branchId, branches } = useBranch();
   const [billBranch, setBillBranch] = useState(branchId);
@@ -45,7 +49,7 @@ export function Component() {
   const [payLater, setPayLater] = useState(false);
   const [useAdvance, setUseAdvance] = useState(false);
   const [override, setOverride] = useState(false);
-  const [adding, setAdding] = useState<null | 'service' | 'package' | 'custom'>(null);
+  const [adding, setAdding] = useState<null | 'service' | 'package' | 'membership' | 'custom'>(null);
   const [autoOfferApplied, setAutoOfferApplied] = useState(false);
   const [manualPay, setManualPay] = useState(false);
 
@@ -57,6 +61,15 @@ export function Component() {
   const staff = useStaffList(billBranch, { bookableOnly: false });
   const services = useServices(billBranch, { popular: true });
   const serviceName = useMemo(() => new Map((services.data ?? []).map((s) => [s.id, s.name])), [services.data]);
+  const packages = usePackages();
+  const sellMemberships = featureOn('memberships') && (can('packages.manage') || can('billing.create'));
+  const plans = useMembershipPlans(sellMemberships);
+  const membership = useCustomerMembership(customerId, featureOn('memberships'));
+  // Packages and membership plans sold on this bill, with the services they include.
+  const packageById = useMemo(
+    () => new Map<string, { name: string; items: Array<{ serviceId: string; quantity: number }> }>([...(packages.data ?? []), ...(plans.data ?? [])].map((x) => [x.id, { name: x.name, items: x.items }])),
+    [packages.data, plans.data],
+  );
 
   // Pre-fill from a finished appointment: one tap from "Complete" to a ready bill.
   const draft = useQuery({
@@ -94,14 +107,16 @@ export function Component() {
   const p = preview.data;
   const byKey = new Map((p?.lines ?? []).map((l) => [l.key, l]));
 
-  // Offers flagged "apply automatically" (e.g. first-visit) are pre-selected once, visibly, and can be removed.
+  // Offers flagged "apply automatically" (e.g. first-visit, a member discount) are pre-selected once, visibly, and can
+  // be removed. Only from a preview of the bill as it is now, not one still catching up with the last change.
+  const previewSettled = !!p && !preview.isFetching && !preview.isPlaceholderData && JSON.stringify(debounced) === JSON.stringify(body);
   useEffect(() => {
-    if (p && !autoOfferApplied && !offerId) {
+    if (p && previewSettled && !autoOfferApplied && !offerId) {
       const auto = p.applicableOffers.find((o) => o.autoApply);
       if (auto) setOfferId(auto.id);
       setAutoOfferApplied(true);
     }
-  }, [p, autoOfferApplied, offerId]);
+  }, [p, previewSettled, autoOfferApplied, offerId]);
 
   const grand = p?.grandTotal ?? 0;
   const advanceAvailable = p?.customerAccount.advance ?? 0;
@@ -133,9 +148,28 @@ export function Component() {
   const canOverride = apiErr?.errorCode === 'CREDIT_LIMIT_EXCEEDED' && apiErr.details.canOverride === true;
 
   const updateLine = (key: string, patch: Partial<Line>) => setLines((cur) => cur.map((l) => (l.key === key ? ({ ...l, ...patch } as Line) : l)));
+  // Removing a package sold on this bill turns the services that used its sessions back into ordinary, paid services.
+  const removeLine = (line: Line) =>
+    setLines((cur) =>
+      cur
+        .filter((x) => x.key !== line.key)
+        .map((x): Line => (line.type === 'package_sale' && x.type === 'package_session' && x.saleKey === line.key ? { type: 'service', key: x.key, serviceId: x.serviceId, staffId: x.staffId, appointmentItemId: x.appointmentItemId, quantity: x.quantity } : x)),
+    );
+  // A package sold on this bill that includes this service and still has a session free for it.
+  const saleFor = (line: Extract<Line, { type: 'service' }>) => {
+    for (const sale of lines) {
+      if (sale.type !== 'package_sale') continue;
+      const pkg = packageById.get(sale.packageId);
+      const included = pkg?.items.find((i) => i.serviceId === line.serviceId);
+      if (!pkg || !included) continue;
+      const used = lines.reduce((a, x) => a + (x.type === 'package_session' && x.saleKey === sale.key && x.serviceId === line.serviceId ? (x.quantity ?? 1) : 0), 0);
+      if (used + (line.quantity ?? 1) <= included.quantity) return { key: sale.key, name: pkg.name };
+    }
+    return null;
+  };
   const packageFor = (serviceId: string) => {
     for (const pkg of picked?.packages ?? []) {
-      if (pkg.status !== 'active' || new Date(pkg.expiresAt).getTime() < Date.now()) continue;
+      if (pkg.status !== 'active' || new Date(pkg.expiresAt).getTime() < Date.now() || new Date(pkg.startsAt).getTime() > Date.now()) continue;
       const item = pkg.items.find((i) => i.serviceId === serviceId && i.remaining > 0);
       if (item) return { itemId: item.id, name: pkg.packageName, remaining: item.remaining };
     }
@@ -156,6 +190,7 @@ export function Component() {
               <Field label="Branch" className="mb-3 max-w-64"><Select value={billBranch} onChange={(e) => setBillBranch(e.target.value)}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>
             )}
             <CustomerPicker value={customerId} onChange={(c) => { setCustomerId(c?.id ?? null); setPicked(c); setOfferId(null); setAutoOfferApplied(false); }} autoFocus={!customerId} />
+            {membership.data && <div className="mt-3"><MemberCard membership={membership.data} compact /></div>}
           </Card>
 
           <Card padded={false}>
@@ -163,7 +198,8 @@ export function Component() {
               <h2 className="text-base font-semibold">Services and items</h2>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => setAdding('service')}>Add service</Button>
-                {can('packages.manage') || can('billing.create') ? <Button size="sm" variant="outline" icon={<Package className="size-4" />} onClick={() => setAdding('package')}>Sell package</Button> : null}
+                {featureOn('packages') && (can('packages.manage') || can('billing.create')) ? <Button size="sm" variant="outline" icon={<Package className="size-4" />} onClick={() => setAdding('package')}>Sell package</Button> : null}
+                {sellMemberships && (plans.data?.length ?? 0) > 0 ? <Button size="sm" variant="outline" icon={<Crown className="size-4" />} disabled={!customerId || lines.some((l) => l.type === 'package_sale' && plans.data?.some((x) => x.id === l.packageId))} onClick={() => setAdding('membership')}>Sell membership</Button> : null}
                 <Button size="sm" variant="outline" onClick={() => setAdding('custom')}>Other item</Button>
               </div>
             </div>
@@ -177,16 +213,17 @@ export function Component() {
                   const pl = byKey.get(l.key);
                   const svcId = l.type === 'service' ? l.serviceId : null;
                   const pkg = svcId ? packageFor(svcId) : null;
+                  const sale = l.type === 'service' ? saleFor(l) : null;
                   return (
                     <li key={l.key} className="space-y-2 px-4 py-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate font-medium">{pl?.description ?? (l.type === 'service' ? serviceName.get(l.serviceId) : l.type === 'custom' ? l.description : '…')}</p>
+                          <p className="truncate font-medium">{pl?.description ?? (l.type === 'service' || l.type === 'package_session' ? serviceName.get(l.serviceId) : l.type === 'custom' ? l.description : '…')}</p>
                           {pl && pl.quantity > 1 && <p className="text-xs text-muted">{pl.quantity} × {money(pl.unitPrice)}</p>}
                         </div>
                         <div className="flex items-center gap-2">
                           {pl ? <span className="text-right text-sm font-semibold tabular-nums">{pl.itemType === 'package_redemption' ? <Badge tone="success">Package</Badge> : money(pl.gross)}</span> : <Skeleton className="h-5 w-16" />}
-                          <IconButton label="Remove" size="sm" onClick={() => setLines((cur) => cur.filter((x) => x.key !== l.key))}><Trash2 className="size-4" /></IconButton>
+                          <IconButton label="Remove" size="sm" onClick={() => removeLine(l)}><Trash2 className="size-4" /></IconButton>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-3">
@@ -196,10 +233,14 @@ export function Component() {
                             {staffOptions.map((s) => <option key={s.id} value={s.id}>{s.displayName}</option>)}
                           </Select>
                         )}
-                        {l.type === 'service' && pkg && (
+                        {l.type === 'service' && sale && (
+                          <Button size="sm" variant="soft" icon={<Package className="size-4" />} onClick={() => updateLine(l.key, { type: 'package_session', saleKey: sale.key } as Partial<Line>)}>Use {sale.name} (bought now)</Button>
+                        )}
+                        {l.type === 'service' && pkg && !sale && (
                           <Button size="sm" variant="soft" icon={<Package className="size-4" />} onClick={() => updateLine(l.key, { type: 'package_redemption', customerPackageItemId: pkg.itemId, serviceId: undefined } as unknown as Partial<Line>)}>Use {pkg.name} ({pkg.remaining} left)</Button>
                         )}
                         {l.type === 'package_redemption' && <span className="text-xs text-success">Uses a package session: nothing to pay</span>}
+                        {l.type === 'package_session' && <span className="text-xs text-success">Uses a session of the package bought on this bill: nothing to pay</span>}
                         {(l.type === 'service' || l.type === 'custom') && (
                           <label className="flex items-center gap-1.5 text-xs text-muted">Qty
                             <Input type="number" min={1} max={99} className="h-9 w-16 text-center" value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })} />
@@ -216,8 +257,8 @@ export function Component() {
 
           {lines.length > 0 && (
             <Card>
-              <CardHeader title="Offers and discounts" />
-              <div className="grid gap-4 sm:grid-cols-2">
+              <CardHeader title={featureOn('offers') ? 'Offers and discounts' : 'Discounts'} />
+              {featureOn('offers') && <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Offer" hint={p?.offerMessage ?? undefined}>
                   <Select value={offerId ?? ''} onChange={(e) => { setOfferId(e.target.value || null); if (e.target.value) setOfferCode(''); }}>
                     <option value="">No offer</option>
@@ -227,7 +268,7 @@ export function Component() {
                 <Field label="Or enter an offer code" optional>
                   <Input value={offerCode} disabled={!!offerId} onChange={(e) => setOfferCode(e.target.value.toUpperCase())} placeholder="e.g. FESTIVE10" />
                 </Field>
-              </div>
+              </div>}
               {p?.offer && <p className="mt-2 flex items-center gap-1.5 text-sm text-success"><Gift className="size-4" aria-hidden />“{p.offer.name}” applied: {money(p.offerDiscount)} off</p>}
               {can('billing.discount') && (
                 <div className="mt-4 border-t border-line pt-4">
@@ -324,6 +365,20 @@ export function Component() {
         </Modal>
       )}
       {adding === 'package' && <PackageModal onClose={() => setAdding(null)} onPick={(packageId) => { setLines((cur) => [...cur, { type: 'package_sale', key: uid(), packageId, quantity: 1 }]); setAdding(null); }} />}
+      {adding === 'membership' && (
+        <MembershipModal
+          branchId={billBranch}
+          customerName={picked?.fullName ?? 'This customer'}
+          current={membership.data ?? null}
+          onClose={() => setAdding(null)}
+          onPick={(packageId) => {
+            setLines((cur) => [...cur, { type: 'package_sale', key: uid(), packageId, quantity: 1 }]);
+            // The member discount applies from this bill: let it be picked up by itself.
+            if (!offerId) setAutoOfferApplied(false);
+            setAdding(null);
+          }}
+        />
+      )}
       {adding === 'custom' && <CustomItemModal onClose={() => setAdding(null)} onAdd={(description, unitPrice) => { setLines((cur) => [...cur, { type: 'custom', key: uid(), description, unitPrice, quantity: 1 }]); setAdding(null); }} />}
     </div>
   );
@@ -335,22 +390,70 @@ function SumRow({ label, value, tone }: { label: string; value: number; tone?: '
 
 function PackageModal({ onClose, onPick }: { onClose: () => void; onPick: (packageId: string) => void }) {
   const money = useMoney();
-  const q = useQuery({ queryKey: ['packages'], queryFn: () => api.get<Array<{ id: string; name: string; price: number; originalValue: number; savings: number; validityDays: number; items: Array<{ serviceName: string; quantity: number }>; status: string }>>('/packages') });
+  const { branchId, timezone } = useBranch();
+  const q = usePackages();
+  // Only what can be sold here today: on sale (switch, dates and sale limit) and sold at this branch.
+  const sellable = sellableAt(q.data, branchId);
+  const notToday = (q.data?.length ?? 0) - sellable.length;
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title="Sell a package" size="lg">
       {q.isLoading && <Skeleton className="h-24" />}
-      {q.data?.filter((p) => p.status === 'active').length === 0 && <EmptyState title="No packages yet" description="Create packages under Services → Packages & combos." />}
+      {q.data && sellable.length === 0 && <EmptyState title="No packages on sale today" description={notToday > 0 ? `${notToday} ${notToday === 1 ? 'package is' : 'packages are'} paused, outside ${notToday === 1 ? 'its' : 'their'} sale dates, sold out or not sold at this branch.` : 'Create packages under Services → Packages & combos.'} />}
+      {sellable.length > 0 && notToday > 0 && <p className="mb-3 text-xs text-muted">{notToday} more not on sale here today (paused, outside their sale dates, sold out or sold at other branches).</p>}
       <ul className="space-y-3">
-        {q.data?.filter((p) => p.status === 'active').map((p) => (
+        {sellable.map((p) => (
           <li key={p.id} className="rounded-xl border border-line p-4">
             <div className="flex items-start justify-between gap-3">
-              <div><p className="font-semibold">{p.name}</p><p className="text-sm text-muted">{p.items.map((i) => `${i.quantity}× ${i.serviceName}`).join(' + ')}</p><p className="text-xs text-muted">Valid for {p.validityDays} days</p></div>
+              <div><p className="font-semibold">{p.name}</p><p className="text-sm text-muted">{p.items.map((i) => `${i.quantity}× ${i.serviceName}`).join(' + ')}</p><p className="text-xs text-muted">Valid for {p.validityDays} days{p.saleEndsOn ? ` · on sale until ${fmtDay(p.saleEndsOn, timezone, true)}` : ''}</p></div>
               <div className="text-right"><p className="font-semibold">{money(p.price)}</p>{p.savings > 0 && <p className="text-xs text-success">Worth {money(p.originalValue)} · saves {money(p.savings)}</p>}</div>
             </div>
             <Button size="sm" className="mt-3" onClick={() => onPick(p.id)}>Add to bill</Button>
           </li>
         ))}
       </ul>
+    </Modal>
+  );
+}
+
+function MembershipModal({ branchId, customerName, current, onClose, onPick }: { branchId: string; customerName: string; current: CustomerMembershipDto | null; onClose: () => void; onPick: (planId: string) => void }) {
+  const money = useMoney();
+  const { timezone } = useBranch();
+  const q = useMembershipPlans();
+  const sellable = (q.data ?? []).filter((p) => p.status === 'active' && (p.allBranches || p.branchIds.includes(branchId)) && (p.saleLimitTotal === null || p.soldCount < p.saleLimitTotal));
+  const tooEarly = current && !current.renewal && renewFrom(current).getTime() > Date.now();
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Sell a membership" size="lg">
+      {current?.renewal && <InlineNotice tone="info" title="Already renewed">{customerName} has renewed {current.renewal.planName}: it runs from {fmtDay(current.renewal.startsAt, timezone, true)} to {fmtDay(current.renewal.expiresAt, timezone, true)}.</InlineNotice>}
+      {current && !current.renewal && (
+        <div className="mb-3">
+          <InlineNotice tone={tooEarly ? 'warning' : 'info'} title={`${customerName} is a ${current.planName} member until ${fmtDay(current.expiresAt, timezone, true)}`}>
+            {tooEarly ? `A renewal can be sold from ${fmtDay(renewFrom(current).toISOString(), timezone, true)}.` : 'A membership sold now is a renewal: it starts when this one ends.'}
+          </InlineNotice>
+        </div>
+      )}
+      {q.isLoading && <Skeleton className="h-24" />}
+      {q.data && sellable.length === 0 && <EmptyState title="No memberships on sale here" description="Create or switch on plans under Services → Memberships." />}
+      {!current?.renewal && !tooEarly && (
+        <ul className="space-y-3">
+          {sellable.map((p) => (
+            <li key={p.id} className="rounded-xl border border-line p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold">{p.name} <span className="font-normal text-muted">· {monthsLabel(p.months)}</span></p>
+                  <ul className="text-sm text-muted">
+                    {p.discountBp ? <li>{p.discountBp / 100}% off every service</li> : null}
+                    {p.items.length > 0 && <li>Free: {p.items.map((i) => `${i.quantity} × ${i.serviceName}`).join(', ')}</li>}
+                    {p.rewards.map((r) => <li key={r.id}>Spend {money(r.spendThreshold)}: {r.quantity} × {r.serviceName} free</li>)}
+                  </ul>
+                  {p.description && <p className="mt-1 text-xs text-muted">{p.description}</p>}
+                </div>
+                <p className="font-semibold">{money(p.price)}</p>
+              </div>
+              <Button size="sm" className="mt-3" onClick={() => onPick(p.id)}>{current ? 'Add renewal to bill' : 'Add to bill'}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   );
 }

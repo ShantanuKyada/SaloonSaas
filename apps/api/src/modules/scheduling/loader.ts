@@ -54,6 +54,8 @@ export interface ServiceInfo {
   bufferMinutes: number;
   price: number;
   taxRateBp: number | null;
+  /** The kind of chair or station the service needs while it is done (null: none, no limit). */
+  resourceTypeId: string | null;
 }
 
 export async function loadServicesForBranch(tx: Tx, orgId: string, branchId: string, serviceIds: string[]): Promise<Map<string, ServiceInfo>> {
@@ -69,6 +71,7 @@ export async function loadServicesForBranch(tx: Tx, orgId: string, branchId: str
       's.bufferMinutes',
       's.price',
       's.taxRateBp',
+      's.resourceTypeId',
       's.allBranches',
       's.status',
       'c.color as categoryColor',
@@ -90,6 +93,7 @@ export async function loadServicesForBranch(tx: Tx, orgId: string, branchId: str
       bufferMinutes: s.bufferMinutes,
       price: s.priceOverride ?? s.price,
       taxRateBp: s.taxRateBp,
+      resourceTypeId: s.resourceTypeId,
     });
   }
   for (const id of ids) if (!map.has(id)) throw new AppError(404, 'NOT_FOUND', 'One of the selected services could not be found.');

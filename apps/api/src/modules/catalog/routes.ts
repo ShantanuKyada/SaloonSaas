@@ -1,4 +1,4 @@
-import { categorySchema, expertiseSchema, paginationQuery, serviceSchema, type ServiceDto } from '@salon/shared';
+import { categorySchema, expertiseSchema, paginationQuery, resourceTypeSchema, serviceSchema, type ResourceTypeDto, type ServiceDto } from '@salon/shared';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { audit } from '../../core/audit.js';
@@ -174,6 +174,7 @@ export async function loadServices(tx: Tx, orgId: string, filter: { ids?: string
       allBranches: s.allBranches,
       branches,
       expertiseIds: expertiseRows.filter((e) => e.serviceId === s.id).map((e) => e.expertiseId),
+      resourceTypeId: s.resourceTypeId,
       onlineBookable: s.onlineBookable,
       sortOrder: s.sortOrder,
       status: s.status,
@@ -311,6 +312,120 @@ services.delete('/:id', { summary: 'Archive a service (past bookings and bills k
   }),
 );
 
+// ───────────── Chairs and stations ─────────────
+const places = createRouter('/resources', 'Services & expertise');
+
+async function loadPlaceTypes(tx: Tx, orgId: string, ids?: string[]): Promise<ResourceTypeDto[]> {
+  let q = tx.selectFrom('resourceTypes').select(['id', 'name']).where('organizationId', '=', orgId);
+  if (ids) q = q.where('id', 'in', ids);
+  const types = await q.orderBy('name').execute();
+  if (!types.length) return [];
+  const typeIds = types.map((t) => t.id);
+  const [quantities, linked] = await Promise.all([
+    tx.selectFrom('branchResources').select(['resourceTypeId', 'branchId', 'quantity']).where('organizationId', '=', orgId).where('resourceTypeId', 'in', typeIds).execute(),
+    tx.selectFrom('services').select(['id', 'resourceTypeId']).where('organizationId', '=', orgId).where('resourceTypeId', 'in', typeIds).where('status', '!=', 'archived').execute(),
+  ]);
+  return types.map((t) => ({
+    id: t.id,
+    name: t.name,
+    quantities: quantities.filter((r) => r.resourceTypeId === t.id).map((r) => ({ branchId: r.branchId, quantity: r.quantity })),
+    serviceIds: linked.filter((r) => r.resourceTypeId === t.id).map((r) => r.id),
+  }));
+}
+
+/** Sets the numbers per branch (only branches the user can manage) and, when given, exactly which services need it. */
+async function writePlaceType(tx: Tx, auth: Parameters<typeof assertBranchAccess>[0], orgId: string, id: string, body: z.output<typeof resourceTypeSchema>): Promise<void> {
+  for (const q of body.quantities) {
+    assertBranchAccess(auth, q.branchId);
+    const quantity = q.quantity;
+    if (quantity === null) {
+      await tx.deleteFrom('branchResources').where('organizationId', '=', orgId).where('branchId', '=', q.branchId).where('resourceTypeId', '=', id).execute();
+    } else {
+      await tx
+        .insertInto('branchResources')
+        .values({ organizationId: orgId, branchId: q.branchId, resourceTypeId: id, quantity })
+        .onConflict((oc) => oc.columns(['branchId', 'resourceTypeId']).doUpdateSet({ quantity, updatedAt: sql<Date>`now()` }))
+        .execute();
+    }
+  }
+  if (body.serviceIds) {
+    const ids = [...new Set(body.serviceIds)];
+    let unlink = tx.updateTable('services').set({ resourceTypeId: null }).where('organizationId', '=', orgId).where('resourceTypeId', '=', id);
+    if (ids.length) unlink = unlink.where('id', 'not in', ids);
+    await unlink.execute();
+    if (ids.length) {
+      const res = await tx.updateTable('services').set({ resourceTypeId: id }).where('organizationId', '=', orgId).where('id', 'in', ids).executeTakeFirst();
+      if (Number(res.numUpdatedRows) !== ids.length) throw notFound('Service');
+    }
+  }
+}
+
+function placeSummary(t: ResourceTypeDto, branchNames: Map<string, string>): string {
+  const counts = t.quantities.map((q) => `${branchNames.get(q.branchId) ?? 'a branch'}: ${q.quantity}`).join(', ');
+  return `${t.name}${counts ? ` (${counts})` : ''}, needed by ${t.serviceIds.length} service${t.serviceIds.length === 1 ? '' : 's'}`;
+}
+
+async function branchNames(tx: Tx, orgId: string): Promise<Map<string, string>> {
+  const rows = await tx.selectFrom('branches').select(['id', 'name']).where('organizationId', '=', orgId).execute();
+  return new Map(rows.map((b) => [b.id, b.name]));
+}
+
+places.get('/', { summary: 'Chairs and stations: how many each branch has and which services need them', permissions: ['services.view'] }, async ({ tx, auth }) =>
+  tx(async (t) => {
+    const rows = await loadPlaceTypes(t, requireOrgId(auth));
+    // Branch managers see the numbers for their own branches.
+    if (auth.allBranches) return rows;
+    const mine = new Set(auth.branchIds);
+    return rows.map((r) => ({ ...r, quantities: r.quantities.filter((q) => mine.has(q.branchId)) }));
+  }),
+);
+
+places.post('/', { summary: 'Add a kind of chair or station', permissions: ['services.manage'], body: resourceTypeSchema }, async ({ tx, auth, body }) =>
+  tx(async (t) => {
+    const orgId = requireOrgId(auth);
+    const taken = await t.selectFrom('resourceTypes').select('id').where('organizationId', '=', orgId).where('name', '=', body.name).executeTakeFirst();
+    if (taken) throw new AppError(409, 'DUPLICATE_RECORD', `"${body.name}" already exists.`);
+    const row = await t.insertInto('resourceTypes').values({ organizationId: orgId, name: body.name }).returning('id').executeTakeFirstOrThrow();
+    await writePlaceType(t, auth, orgId, row.id, body);
+    const [after] = await loadPlaceTypes(t, orgId, [row.id]);
+    await audit(t, auth, { action: 'resource_type.created', entityType: 'resource_type', entityId: row.id, summary: `Added ${placeSummary(after!, await branchNames(t, orgId))}`, after: after as unknown as Record<string, unknown> });
+    return after!;
+  }),
+);
+
+places.put('/:id', { summary: 'Rename a kind of chair or station, set how many each branch has and which services need it', permissions: ['services.manage'], body: resourceTypeSchema }, async ({ tx, auth, params, body }) =>
+  tx(async (t) => {
+    const orgId = requireOrgId(auth);
+    const [before] = await loadPlaceTypes(t, orgId, [params.id!]);
+    if (!before) throw notFound('Chair or station');
+    const taken = await t.selectFrom('resourceTypes').select('id').where('organizationId', '=', orgId).where('name', '=', body.name).where('id', '!=', before.id).executeTakeFirst();
+    if (taken) throw new AppError(409, 'DUPLICATE_RECORD', `"${body.name}" already exists.`);
+    await t.updateTable('resourceTypes').set({ name: body.name, updatedAt: sql<Date>`now()` }).where('id', '=', before.id).execute();
+    await writePlaceType(t, auth, orgId, before.id, body);
+    const [after] = await loadPlaceTypes(t, orgId, [before.id]);
+    await audit(t, auth, { action: 'resource_type.updated', entityType: 'resource_type', entityId: before.id, summary: `Changed ${placeSummary(after!, await branchNames(t, orgId))}`, before: before as unknown as Record<string, unknown>, after: after as unknown as Record<string, unknown> });
+    return after!;
+  }),
+);
+
+places.delete('/:id', { summary: 'Remove a kind of chair or station (its services no longer need one)', permissions: ['services.manage'], status: 204 }, async ({ tx, auth, params }) =>
+  tx(async (t) => {
+    const orgId = requireOrgId(auth);
+    const [before] = await loadPlaceTypes(t, orgId, [params.id!]);
+    if (!before) throw notFound('Chair or station');
+    if (!auth.allBranches) {
+      // Removing it lifts the limit everywhere, so it is for someone who looks after every branch.
+      const others = before.quantities.filter((q) => !auth.branchIds.includes(q.branchId));
+      if (others.length) throw new AppError(403, 'BRANCH_ACCESS_DENIED', 'Other branches use this too. Ask the owner to remove it.');
+    }
+    await t.updateTable('services').set({ resourceTypeId: null }).where('organizationId', '=', orgId).where('resourceTypeId', '=', before.id).execute();
+    await t.deleteFrom('resourceTypes').where('organizationId', '=', orgId).where('id', '=', before.id).execute();
+    await audit(t, auth, { action: 'resource_type.deleted', entityType: 'resource_type', entityId: before.id, summary: `Removed ${before.name}`, before: before as unknown as Record<string, unknown> });
+    return undefined;
+  }),
+);
+
 export const expertiseRoutes = expertise;
+export const resourceRoutes = places;
 export const categoryRoutes = categories;
 export const serviceRoutes = services;

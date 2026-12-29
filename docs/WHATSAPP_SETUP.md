@@ -1,6 +1,6 @@
 # Setting up automatic WhatsApp messages
 
-SalonOS can message customers by itself: a booking confirmation the moment a booking is made, reminders before the
+AMS by VSCodesLabs can message customers by itself: a booking confirmation the moment a booking is made, reminders before the
 appointment, a receipt when a payment arrives, a payment reminder when someone presses **Remind**, and more. You choose
 which ones are on, per channel, under **Messages → Automations** (see the table at the end).
 
@@ -30,7 +30,7 @@ Things only the salon (or you, with the salon's Meta login) can do, because they
      and the WhatsApp account, full control) → *Generate token* with `whatsapp_business_messaging` and
      `whatsapp_business_management`, set to never expire. The temporary token on the API setup page stops after 24 hours.
 
-Then in SalonOS:
+Then in AMS by VSCodesLabs:
 
 5. **Connect.** *Settings → Connections → WhatsApp → Connect*, paste the two values, press **Connect**. If either is wrong,
    the form says which one, and nothing is saved.
@@ -100,9 +100,9 @@ test mode WhatsApp is never contacted: nothing is checked or submitted, and the 
 
 ## What still needs Meta (not possible to automate today)
 
-* **Signing up the salon's Meta account from inside SalonOS** ("Embedded Signup": the salon logs in with Facebook and the
+* **Signing up the salon's Meta account from inside AMS by VSCodesLabs** ("Embedded Signup": the salon logs in with Facebook and the
   number is connected without copying any values). Meta only offers it to a verified business that is approved as a
-  *Tech Provider*, so SalonOS's own business (VSCodesLabs) must be verified first. The connection code is ready for it:
+  *Tech Provider*, so our own business (VSCodesLabs) must be verified first. The connection code is ready for it:
   Embedded Signup would supply the same Phone number ID and token.
 * **Business verification and the payment method** are always the salon's own, in Meta.
 
@@ -120,7 +120,7 @@ test mode WhatsApp is never contacted: nothing is checked or submitted, and the 
 * **Failures never stop work.** If WhatsApp is down, bookings and payments still complete; the message is retried with growing
   delays and then marked failed in the delivery log, where you can press *Try again*.
 * **Managing templates by hand** is still possible: type an approved template's name on *Message templates → Edit*, and
-  SalonOS uses that name for that message instead of submitting its own.
+  AMS by VSCodesLabs uses that name for that message instead of submitting its own.
 
 ## Every message at a glance
 

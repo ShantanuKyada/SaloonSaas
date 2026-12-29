@@ -15,6 +15,7 @@ import { api, ApiError } from '@/lib/api';
 import { useCan } from '@/lib/auth';
 import { friendlyError } from '@/lib/errors';
 import { qk, useExpertise } from '@/lib/queries';
+import { useWording } from '@/lib/wording';
 
 type Skill = NonNullable<ReturnType<typeof useExpertise>['data']>[number];
 type FormIn = z.input<typeof expertiseSchema>;
@@ -22,6 +23,7 @@ type FormOut = z.output<typeof expertiseSchema>;
 
 /** Skills such as "Hair colouring" or "Bridal makeup". Services ask for skills; team members have them. */
 export function Component() {
+  const w = useWording();
   const manage = useCan()('services.manage');
   const confirm = useConfirm();
   const client = useQueryClient();
@@ -35,7 +37,7 @@ export function Component() {
 
   return (
     <div>
-      <PageHeader title="Expertise" description="The skills your team has. Link skills to services and the right people are suggested automatically when booking." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add skill</Button>} />
+      <PageHeader title={w.skills} description="The skills your team has. Link skills to services and the right people are suggested automatically when booking." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setEditing('new')}>Add skill</Button>} />
       <InlineNotice tone="info" title="How it works">Give a service the skill it needs, give team members that skill, and booking will only offer people who can do the job. You can still fine-tune individuals under Team → Assign services.</InlineNotice>
       <div className="mt-4">
         {q.isLoading && <div role="status" aria-label="Loading skills" className="space-y-2"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>}

@@ -1,3 +1,4 @@
+import { customValuesInput } from '../custom-fields.js';
 import { z } from 'zod';
 import {
   APPOINTMENT_SOURCES,
@@ -49,6 +50,8 @@ export const customerSchema = z.object({
   creditLimit: zMoney.nullish(),
   marketingConsent: z.boolean().default(false),
   preferences: z.array(preferenceSchema).max(15).optional(),
+  /** Answers to the business's own client questions (see custom-fields.ts). Sent by the full form, not by quick add. */
+  customValues: customValuesInput.optional(),
 });
 export type CustomerInput = z.input<typeof customerSchema>;
 
@@ -61,6 +64,8 @@ export type CustomerUpdateInput = z.input<typeof customerUpdateSchema>;
 export const quickCustomerSchema = z.object({
   fullName: zName,
   mobile: optionalPhone,
+  /** The branch the customer was added at (the one the receptionist is working in); defaults to the user's first branch. */
+  branchId: optionalId,
   gender: z.enum(GENDERS).default('unspecified'),
   email: optionalEmail,
   marketingConsent: z.boolean().default(false),
@@ -128,7 +133,10 @@ export const appointmentItemInput = z.object({
   /** Required for the first service; later services default to starting right after the previous one. */
   startAt: zDateTime.optional(),
   durationMinutes: z.number().int().min(5).max(720).optional(),
+  /** Paid by a package the customer already owns: one of its sessions. */
   customerPackageItemId: optionalId,
+  /** Paid by a package (or combo) the customer buys at this visit: sold on the visit's bill, this service uses one of its sessions. */
+  buyPackageId: optionalId,
 });
 export type AppointmentItemInput = z.input<typeof appointmentItemInput>;
 
@@ -142,6 +150,8 @@ export const createAppointmentSchema = z.object({
   items: z.array(appointmentItemInput).min(1, 'Add at least one service').max(10),
   notifyCustomer: z.boolean().default(true),
   allowOutsideHours: z.boolean().default(false),
+  /** Answers to the business's own appointment questions (see custom-fields.ts). */
+  customValues: customValuesInput.optional(),
 });
 export type CreateAppointmentInput = z.input<typeof createAppointmentSchema>;
 
@@ -153,6 +163,7 @@ export const updateAppointmentSchema = z.object({
   items: z.array(appointmentItemInput).min(1).max(10).optional(),
   notifyCustomer: z.boolean().default(true),
   allowOutsideHours: z.boolean().default(false),
+  customValues: customValuesInput.optional(),
 });
 export type UpdateAppointmentInput = z.input<typeof updateAppointmentSchema>;
 
@@ -176,6 +187,20 @@ export const appointmentStatusSchema = z.object({
   notifyCustomer: z.boolean().default(true),
 });
 export type AppointmentStatusInput = z.input<typeof appointmentStatusSchema>;
+
+/** A team member asking the front desk to move one of their own appointments to a new start time. */
+export const changeRequestSchema = z.object({
+  appointmentId: zId,
+  proposedStartAt: zDateTime,
+  reason: optionalText(300),
+});
+export type ChangeRequestInput = z.input<typeof changeRequestSchema>;
+
+/** The front desk's answer: approving moves the booking (and tells the customer); declining can say why. */
+export const changeDecisionSchema = z.object({
+  note: optionalText(300),
+  notifyCustomer: z.boolean().default(true),
+});
 
 export const appointmentListQuery = paginationQuery.extend({
   branchId: zId.optional(),
@@ -204,7 +229,7 @@ export const createWalkInSchema = z
       .object({ fullName: zName, mobile: optionalPhone, gender: z.enum(GENDERS).default('unspecified') })
       .optional(),
     items: z
-      .array(z.object({ serviceId: zId, staffId: optionalId }))
+      .array(z.object({ serviceId: zId, staffId: optionalId, buyPackageId: optionalId }))
       .min(1, 'Choose at least one service')
       .max(10),
     notes: optionalText(1000),
@@ -235,5 +260,27 @@ export const publicBookingSchema = z.object({
   notes: optionalText(500),
   /** Honeypot field: real users never fill it. */
   website: z.string().max(0).optional(),
+});
+
+/** "Book again" from a customer's private link: the customer is already known, so only the visit itself is sent. */
+export const rebookSchema = z.object({
+  branchId: zId,
+  serviceIds: z.array(zId).min(1).max(5),
+  staffId: optionalId,
+  startAt: zDateTime,
+  notes: optionalText(500),
+});
+export type RebookInput = z.input<typeof rebookSchema>;
+
+/** Repeat a booking every few weeks: how often, and how many visits in all (the first one included). */
+export const repeatAppointmentSchema = z.object({
+  everyWeeks: z.number().int().min(1).max(12),
+  times: z.number().int().min(2).max(26),
+});
+export type RepeatAppointmentInput = z.input<typeof repeatAppointmentSchema>;
+
+export const cancelFollowingSchema = z.object({
+  reason: optionalText(500),
+  notifyCustomer: z.boolean().default(true),
 });
 export type PublicBookingInput = z.input<typeof publicBookingSchema>;

@@ -1,7 +1,8 @@
-# SalonOS
+# AMS by VSCodesLabs
 
-Appointments, walk-ins, customers, billing with a credit cycle, collections, offers and packages, messaging, attendance
-and analytics for salons and salon groups, in one multi-tenant product. One owner can run many branches; each branch sees
+An Appointment Management System from VSCodesLabs. Appointments, walk-ins, clients, billing with a credit cycle,
+collections, offers, packages and memberships, messaging, attendance and analytics for appointment businesses, in one
+multi-tenant product. Salons and salon groups are the first industry; clinics, law firms and consultants are next. One owner can run many branches; each branch sees
 only its own data; every role gets a screen built for what they do all day.
 
 **For the people who use it:** plain language everywhere, the common jobs in two or three taps (book, walk-in, bill,
@@ -23,6 +24,20 @@ an append-only ledger whose balances can always be re-derived, an audit trail, o
 | Shared | `packages/shared`: Zod schemas, permission catalogue, status machine, money maths, DTO types (used by browser and API) |
 | Tests | Vitest + Supertest (API), Playwright + axe-core (browser, accessibility, mobile) |
 | Ops | Docker images, nginx, compose stack, backup/restore scripts, GitHub Actions |
+
+## Try it in your browser (GitHub Codespaces)
+
+Runs AMS against the staging database on Supabase, with nothing to install:
+
+1. Once: add the staging app password as a Codespaces secret at
+   [github.com/settings/codespaces](https://github.com/settings/codespaces): *New secret*, name `DB_APP_PASSWORD` (the
+   `salon_app` password, as in the GitHub environment `staging`), repository access *ShantanuKyada/SaloonSaas*.
+2. On the repository page: **Code → Codespaces → Create codespace on main**.
+3. Wait for the set-up (a few minutes the first time). AMS starts by itself and opens in a new tab; sign in as
+   `owner@glow.test` / `Welcome@2026`. If the tab does not open: *Ports* tab, globe icon next to *AMS*.
+
+The codespace stops when idle; reopening it from **Code → Codespaces** restarts the app. Configuration:
+`.devcontainer/`.
 
 ## Quick start (development)
 
@@ -63,7 +78,7 @@ Sign in at <http://localhost:5173> with any of these (password `Welcome@2026`):
 | Branch manager | `manager.rajkot@glow.test`, `manager.ahmedabad@glow.test` | Today at the salon |
 | Receptionist | `reception.rajkot@glow.test`, `reception.ahmedabad@glow.test` | Front desk |
 | Stylist | `rahul@glow.test`, `priya@glow.test` | My day (phone view) |
-| Platform admin (VSCodesLabs, the developer; sees every screen, can open any salon) | `admin@salonos.test` | Platform (all salons) |
+| Platform admin (VSCodesLabs, the developer: sees every screen, including ones still in development; works inside a salon in support mode) | `admin@ams.test` | Platform (all salons) |
 
 Two-step sign-in is off for the demo accounts; try it under *Account security* (the account button, top right). If a demo
 account is ever locked out of it, `USER_EMAIL=owner@glow.test npm run user:reset-2fa -w @salon/api` switches it off.
@@ -113,7 +128,7 @@ docs             Architecture, decisions, ERD, security, deployment, backup, rea
 | Document | For |
 | --- | --- |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | Owners, managers, receptionists and stylists: how to do the daily jobs |
-| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | Automatic WhatsApp, email and SMS messages: what you need to do on Meta's side and in SalonOS |
+| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | Automatic WhatsApp, email and SMS messages: what you need to do on Meta's side and in AMS by VSCodesLabs |
 | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) | For the developer (VSCodesLabs): work inside any salon, and test and release screens |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the system is built and why |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Assumptions and trade-offs not obvious from the code |

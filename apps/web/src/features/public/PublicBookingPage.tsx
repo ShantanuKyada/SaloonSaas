@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CalendarCheck, Check, ChevronLeft, Copy, MapPin, Phone, Scissors } from 'lucide-react';
+import { CalendarCheck, Check, ChevronLeft, Copy, MapPin, Phone } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -12,11 +12,11 @@ import { PublicFrame } from './PublicFrame';
 import { SlotPicker } from './SlotPicker';
 
 interface SalonInfo {
-  salon: { name: string; currency: string };
+  salon: { name: string; currency: string; logoUrl: string | null; themePrimary: string | null };
   branches: Array<{ id: string; name: string; addressLine1: string | null; city: string | null; phone: string | null; timezone: string }>;
   services: Array<{ id: string; name: string; description: string | null; category: string; durationMinutes: number; price: number; allBranches: boolean; branchIds: string[] }>;
 }
-interface Booked { bookingNumber: string; startAt: string; branchName: string; branchPhone: string | null; salonName: string; services: Array<{ name: string; staffName: string | null; startAt: string | null; durationMinutes: number; price: number }>; total: number; manageLink: string }
+interface Booked { bookingNumber: string; startAt: string; branchName: string; branchPhone: string | null; salonName: string; services: Array<{ name: string; staffName: string | null; startAt: string | null; durationMinutes: number; price: number }>; total: number; manageLink: string; confirmationSent?: boolean }
 
 const STEPS = ['Services', 'Time', 'Your details'] as const;
 
@@ -46,7 +46,7 @@ export function Component() {
     onSuccess: setDone,
     onError: (e) => {
       if (e instanceof ApiError) setErrors(Object.fromEntries(Object.entries(e.fieldErrors).map(([k, m]) => [k.replace(/^customer\./, ''), m])));
-      if (e instanceof ApiError && e.errorCode === 'APPOINTMENT_CONFLICT') { setSlot(null); setStep(1); }
+      if (e instanceof ApiError && (e.errorCode === 'APPOINTMENT_CONFLICT' || e.errorCode === 'CAPACITY_FULL')) { setSlot(null); setStep(1); }
       setError(friendlyError(e).message);
     },
   });
@@ -65,11 +65,11 @@ export function Component() {
   if (done) {
     const manage = (() => { try { return new URL(done.manageLink).pathname; } catch { return done.manageLink; } })();
     return (
-      <PublicFrame title={info.salon.name}>
+      <PublicFrame title={info.salon.name} look={info.salon}>
         <div className="rounded-2xl border border-line bg-surface p-6 shadow-card">
           <div className="mb-4 flex size-12 items-center justify-center rounded-full bg-success-soft text-success"><Check className="size-6" aria-hidden /></div>
           <h2 className="text-xl font-semibold">You are booked in</h2>
-          <p className="mt-1 text-muted">We have sent a confirmation to your phone. Booking {done.bookingNumber}.</p>
+          <p className="mt-1 text-muted">{done.confirmationSent ? `We have sent a confirmation to your phone. Booking ${done.bookingNumber}.` : `Your booking number is ${done.bookingNumber}. Keep this page or copy your link below to see, move or cancel your booking.`}</p>
           <div className="mt-5 space-y-1 rounded-xl bg-surface-2 p-4">
             <p className="font-semibold">{fmtDay(done.startAt, branch.timezone, true)} at {fmtTime(done.startAt, branch.timezone)}</p>
             <p className="text-sm text-muted">{done.branchName}</p>
@@ -85,7 +85,7 @@ export function Component() {
   }
 
   return (
-    <PublicFrame title={info.salon.name} subtitle="Book your appointment online">
+    <PublicFrame title={info.salon.name} subtitle="Book your appointment online" look={info.salon}>
       <ol className="mb-5 flex items-center gap-2 text-sm" aria-label="Progress">
         {STEPS.map((label, i) => <li key={label} aria-current={i === step ? 'step' : undefined} className={cn('flex items-center gap-2', i === step ? 'font-semibold text-fg' : 'text-muted')}><span className={cn('flex size-6 items-center justify-center rounded-full border text-xs', i < step ? 'border-success bg-success text-white' : i === step ? 'border-primary bg-primary text-primary-fg' : 'border-line')}>{i < step ? <Check className="size-3.5" /> : i + 1}</span><span className="max-sm:sr-only">{label}</span>{i < STEPS.length - 1 && <span className="h-px w-6 bg-line" aria-hidden />}</li>)}
       </ol>
@@ -144,7 +144,6 @@ export function Component() {
           {step === 2 && <Button size="lg" icon={<CalendarCheck className="size-4" />} loading={book.isPending} onClick={submit}>Confirm booking</Button>}
         </div>
       </div>
-      <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-faint"><Scissors className="size-3" aria-hidden />Online booking by SalonOS</p>
     </PublicFrame>
   );
 }

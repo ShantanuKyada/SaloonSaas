@@ -1,4 +1,4 @@
-import { isScreenKey, SCREENS, type ScreenKey, type ScreenStatus } from '@salon/shared';
+import { defaultScreenStatus, isScreenKey, SCREEN_KEYS, type ScreenKey, type ScreenStatus } from '@salon/shared';
 import { withSystem } from '../db/tenant.js';
 
 // Which screens are live and which are still in development. Read on almost every request, so it is cached briefly;
@@ -10,7 +10,7 @@ let cache: { map: ReadonlyMap<ScreenKey, ScreenStatus>; expires: number } | null
 export async function getReleaseMap(): Promise<ReadonlyMap<ScreenKey, ScreenStatus>> {
   if (cache && cache.expires > Date.now()) return cache.map;
   const rows = await withSystem((tx) => tx.selectFrom('screenReleases').select(['screenKey', 'status']).execute());
-  const map = new Map<ScreenKey, ScreenStatus>(SCREENS.map((s) => [s.key, s.defaultStatus]));
+  const map = new Map<ScreenKey, ScreenStatus>(SCREEN_KEYS.map((key) => [key, defaultScreenStatus(key)]));
   for (const row of rows) {
     if (isScreenKey(row.screenKey) && (row.status === 'live' || row.status === 'development')) map.set(row.screenKey, row.status);
   }
@@ -29,5 +29,5 @@ export async function isScreenLive(key: ScreenKey): Promise<boolean> {
 /** Screens still in development, in catalogue order. */
 export async function developmentScreens(): Promise<ScreenKey[]> {
   const map = await getReleaseMap();
-  return SCREENS.map((s) => s.key).filter((key) => map.get(key) === 'development');
+  return SCREEN_KEYS.filter((key) => map.get(key) === 'development');
 }

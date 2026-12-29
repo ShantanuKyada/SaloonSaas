@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
+import { checkAnswers, CustomFieldInputs, customFieldErrors, startingAnswers, useCustomFields, type CustomAnswers } from '@/components/common/CustomFields';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/display';
 import { DateInput, Field, FormError, Input, MoneyInput, Select, Switch, Textarea } from '@/components/ui/form';
@@ -36,6 +37,12 @@ export default function CustomerFormModal({ onClose, onCreated, initial, custome
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<{ id: string; fullName: string; customerCode: string } | null>(null);
   const staff = useStaffList(undefined, { bookableOnly: true });
+  // The business's own fields (Settings → Custom fields), answered alongside the usual details.
+  const customFields = useCustomFields('client');
+  const fields = customFields.data ?? [];
+  const [edited, setEdited] = useState<CustomAnswers | null>(null);
+  const answers = edited ?? startingAnswers(fields, customer?.customValues);
+  const [answerErrors, setAnswerErrors] = useState<Record<string, string>>({});
 
   const form = useForm<Form>({
     resolver: zodResolver(customerSchema),
@@ -76,7 +83,8 @@ export default function CustomerFormModal({ onClose, onCreated, initial, custome
         setError(null);
         return;
       }
-      if (e instanceof ApiError) for (const [path, message] of Object.entries(e.fieldErrors)) form.setError(path as keyof Form, { message });
+      if (e instanceof ApiError) for (const [path, message] of Object.entries(e.fieldErrors)) if (!path.startsWith('customValues.')) form.setError(path as keyof Form, { message });
+      setAnswerErrors(customFieldErrors(e));
       setError(friendlyError(e).message);
     },
   });
@@ -84,7 +92,14 @@ export default function CustomerFormModal({ onClose, onCreated, initial, custome
   const submit = form.handleSubmit((v) => {
     setError(null);
     setExisting(null);
-    save.mutate(v);
+    const problems = checkAnswers(fields, answers, customer?.customValues);
+    setAnswerErrors(problems);
+    if (Object.keys(problems).length > 0) {
+      setError('Please fill in the highlighted fields.');
+      return;
+    }
+    // Sent only when the business has fields, so an edit never clears answers the form did not show.
+    save.mutate({ ...v, customValues: fields.length > 0 ? answers : undefined });
   });
   const errors = form.formState.errors;
 
@@ -144,6 +159,8 @@ export default function CustomerFormModal({ onClose, onCreated, initial, custome
             <DateInput {...form.register('dateOfBirth')} />
           </Field>
         </div>
+
+        <CustomFieldInputs fields={fields} answers={answers} onChange={setEdited} errors={answerErrors} />
 
         <Switch
           checked={!!form.watch('marketingConsent')}

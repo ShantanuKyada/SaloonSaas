@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { organizationProfileSchema, organizationSettingsSchema, TWO_FACTOR_REQUIREMENT_LABELS, TWO_FACTOR_REQUIREMENTS, type OrganizationSettingsInput, type TwoFactorRequirement } from '@salon/shared';
+import { BRAND, lc, organizationProfileSchema, organizationSettingsSchema, TWO_FACTOR_REQUIREMENT_LABELS, TWO_FACTOR_REQUIREMENTS, type OrganizationSettingsInput, type TwoFactorRequirement } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ExternalLink, Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -11,10 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, ErrorState, InlineNotice, PageHeader, Skeleton, TabPanel, Tabs } from '@/components/ui/display';
 import { Field, FormError, Input, MoneyInput, Select, Switch, TimeInput, Textarea } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
-import { useAuth, useCan, useUser } from '@/lib/auth';
+import { useAuth, useCan, useFeature, useUser } from '@/lib/auth';
 import { friendlyError } from '@/lib/errors';
 import { withCurrent } from '@/lib/timezones';
+import { useWording } from '@/lib/wording';
+import { BrandingPanel } from './BrandingPanel';
 import { ConnectionsPanel } from './ConnectionsPanel';
+import { CustomFieldsPanel } from './CustomFieldsPanel';
 
 type Settings = Required<OrganizationSettingsInput> & { receiptFooter: string | null };
 type ProfileIn = z.input<typeof organizationProfileSchema>;
@@ -32,17 +35,20 @@ export function Component() {
   const can = useCan();
   const [params, setParams] = useSearchParams();
   const user = useUser();
+  const w = useWording();
   const tabs = [
-    ...(can('settings.manage') ? [{ value: 'salon', label: 'Salon' }, { value: 'booking', label: 'Booking' }, { value: 'billing', label: 'Bills and money' }, { value: 'messages', label: 'Reminders' }, { value: 'privacy', label: 'Privacy' }] : []),
+    ...(can('settings.manage') ? [{ value: 'salon', label: w.business }, { value: 'branding', label: 'Branding' }, { value: 'fields', label: 'Custom fields' }, { value: 'booking', label: 'Booking' }, { value: 'billing', label: 'Bills and money' }, { value: 'messages', label: 'Reminders' }, { value: 'privacy', label: 'Privacy' }] : []),
     ...(can('integrations.manage') ? [{ value: 'connections', label: 'Connections' }] : []),
   ];
   const tab = tabs.some((t) => t.value === params.get('tab')) ? params.get('tab')! : tabs[0]?.value ?? 'salon';
   const setupDone = user.organization?.onboardingCompleted;
   return (
     <div>
-      <PageHeader title="Settings" description="How your salon works. Changes apply straight away." actions={can('settings.manage') && <Link className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2" to="/settings/setup"><Sparkles className="size-4" aria-hidden />{setupDone ? 'Review setup guide' : 'Continue setup guide'}</Link>} />
+      <PageHeader title="Settings" description={`How your ${lc(w.business)} works. Changes apply straight away.`} actions={can('settings.manage') && <Link className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-medium hover:bg-surface-2" to="/settings/setup"><Sparkles className="size-4" aria-hidden />{setupDone ? 'Review setup guide' : 'Continue setup guide'}</Link>} />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} tabs={tabs}>
         <TabPanel value="salon"><ProfilePanel /></TabPanel>
+        <TabPanel value="branding"><BrandingPanel /></TabPanel>
+        <TabPanel value="fields"><CustomFieldsPanel /></TabPanel>
         <TabPanel value="booking"><BookingPanel /></TabPanel>
         <TabPanel value="billing"><BillingPanel /></TabPanel>
         <TabPanel value="messages"><MessagesPanel /></TabPanel>
@@ -55,26 +61,27 @@ export function Component() {
 
 // ───────────── Salon profile ─────────────
 function ProfilePanel() {
+  const w = useWording();
   const client = useQueryClient();
   const { reloadUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['organization'], queryFn: () => api.get<ProfileIn & { id: string }>('/organization') });
   const form = useForm<ProfileIn, unknown, ProfileOut>({ resolver: zodResolver(organizationProfileSchema) });
-  useEffect(() => { if (q.data) form.reset({ ...q.data, legalName: q.data.legalName ?? '', contactPerson: q.data.contactPerson ?? '', email: q.data.email ?? '', phone: q.data.phone ?? '', addressLine1: q.data.addressLine1 ?? '', addressLine2: q.data.addressLine2 ?? '', city: q.data.city ?? '', state: q.data.state ?? '', postalCode: q.data.postalCode ?? '', taxId: q.data.taxId ?? '', logoUrl: q.data.logoUrl ?? '' }); }, [q.data, form]);
+  useEffect(() => { if (q.data) form.reset({ ...q.data, legalName: q.data.legalName ?? '', contactPerson: q.data.contactPerson ?? '', email: q.data.email ?? '', phone: q.data.phone ?? '', addressLine1: q.data.addressLine1 ?? '', addressLine2: q.data.addressLine2 ?? '', city: q.data.city ?? '', state: q.data.state ?? '', postalCode: q.data.postalCode ?? '', taxId: q.data.taxId ?? '' }); }, [q.data, form]);
   const errors = form.formState.errors;
   const save = useMutation({
     mutationFn: (body: ProfileOut) => api.put('/organization', body),
-    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['organization'] }); await reloadUser(); form.reset(form.getValues()); toast.success('Salon details saved'); },
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['organization'] }); await reloadUser(); form.reset(form.getValues()); toast.success(`${w.business} details saved`); },
     onError: (e) => { if (e instanceof ApiError) for (const [path, message] of Object.entries(e.fieldErrors)) form.setError(path as keyof ProfileIn, { message }); setError(friendlyError(e).message); },
   });
   if (q.isLoading) return <Skeleton className="h-96" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <form onSubmit={form.handleSubmit((b) => { setError(null); save.mutate(b); })} noValidate>
-      <Section title="Salon details" description="Shown on bills and receipts." footer={<Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>Save changes</Button>}>
+      <Section title={`${w.business} details`} description="Shown on bills and receipts." footer={<Button type="submit" loading={save.isPending} disabled={!form.formState.isDirty}>Save changes</Button>}>
         <FormError message={error} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Salon name" required error={errors.name?.message}><Input {...form.register('name')} /></Field>
+          <Field label={`${w.business} name`} required error={errors.name?.message}><Input {...form.register('name')} /></Field>
           <Field label="Registered business name" optional><Input {...form.register('legalName')} /></Field>
           <Field label="Contact person" optional><Input {...form.register('contactPerson')} /></Field>
           <Field label="Phone" optional error={errors.phone?.message}><Input type="tel" {...form.register('phone')} /></Field>
@@ -87,7 +94,6 @@ function ProfilePanel() {
           <Field label="PIN / postal code" optional><Input {...form.register('postalCode')} /></Field>
           <Field label="Tax name on bills" required error={errors.taxLabel?.message} hint="e.g. GST, VAT"><Input {...form.register('taxLabel')} /></Field>
           <Field label="Tax registration number" optional error={errors.taxId?.message}><Input {...form.register('taxId')} /></Field>
-          <Field label="Logo web address" optional error={errors.logoUrl?.message} hint="A link to your logo image."><Input type="url" {...form.register('logoUrl')} /></Field>
         </div>
       </Section>
     </form>
@@ -130,7 +136,9 @@ function SettingsShell({ children }: { children: (api: ReturnType<typeof useSett
 const saveButton = (st: ReturnType<typeof useSettings>, keys: Array<keyof Settings>) => <Button loading={st.save.isPending} disabled={!st.dirty} onClick={() => st.save.mutate(keys)}>Save changes</Button>;
 
 function BookingPanel() {
+  const w = useWording();
   const user = useUser();
+  const featureOn = useFeature();
   const link = `${window.location.origin}/book/${user.organization?.code ?? ''}`;
   return (
     <SettingsShell>
@@ -147,6 +155,7 @@ function BookingPanel() {
             <Switch checked={st.s.allowOutsideHours} onCheckedChange={(v) => st.set({ allowOutsideHours: v })} label="Allow booking outside working hours" description="Only people with the “book outside working hours” permission can use this, and the system asks them to confirm." />
           </Section>
           <Section title="Online booking" description="Let customers book from their phone without calling." footer={saveButton(st, ['onlineBookingEnabled'])}>
+            {!featureOn('online_booking') && <InlineNotice tone="warning" title={`Online booking is switched off for your ${lc(w.business)}`}>Contact {BRAND.support} to switch it on. Until then the booking page stays closed, whatever is chosen here.</InlineNotice>}
             <Switch checked={st.s.onlineBookingEnabled} onCheckedChange={(v) => st.set({ onlineBookingEnabled: v })} label="Customers can book online" />
             {st.s.onlineBookingEnabled && (
               <div className="rounded-xl border border-line bg-surface-2 p-3 text-sm">
@@ -236,10 +245,11 @@ function PrivacyPanel() {
     <SettingsShell>
       {(st) => (
         <div className="space-y-5">
-          <Section title="What team members can see" footer={saveButton(st, ['staffCanViewCustomerPhone', 'staffCanViewOwnPerformance'])}>
+          <Section title="Team members" description="What they can see, and how they hear about their bookings." footer={saveButton(st, ['staffCanViewCustomerPhone', 'staffCanViewOwnPerformance', 'notifyStaffOfBookings'])}>
             <FormError message={st.error} />
             <Switch checked={st.s.staffCanViewCustomerPhone} onCheckedChange={(v) => st.set({ staffCanViewCustomerPhone: v })} label="Team members can see customer phone numbers" description="Off: numbers are hidden for roles without the “see phone numbers and emails” permission." />
             <Switch checked={st.s.staffCanViewOwnPerformance} onCheckedChange={(v) => st.set({ staffCanViewOwnPerformance: v })} label="Team members can see their own monthly numbers" description="Shows appointments done and services worth on their My day screen." />
+            <Switch checked={st.s.notifyStaffOfBookings} onCheckedChange={(v) => st.set({ notifyStaffOfBookings: v })} label="Message team members about their new bookings" description="Sends the team member a WhatsApp (or SMS or email, whichever is set up) when someone books them. The bell in the app works either way. Change its wording under Messages → Message templates → New booking (team)." />
           </Section>
           <Section title="Two-step sign-in" description="After their password, people enter a 6-digit code from an authenticator app on their phone. It protects the accounts that can change money, settings and users." footer={isOwner ? saveButton(st, ['twoFactorRequirement']) : undefined}>
             <Field label="Who must use it" hint={isOwner ? 'Anyone can switch it on for themselves. People who are required are asked to set it up the next time they open the app.' : 'Only an owner can change this.'}>

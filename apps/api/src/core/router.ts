@@ -1,4 +1,4 @@
-import { screenForApiBase, type Permission, type PageMeta } from '@salon/shared';
+import { BRAND, screenForApiBase, type Permission, type PageMeta } from '@salon/shared';
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { z, type ZodType } from 'zod';
 import { withTenant, type Tx } from '../db/tenant.js';
@@ -39,11 +39,19 @@ export function paged<T>(rows: T[], total: number, page: number, pageSize: numbe
   return new Paged(rows, { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
 }
 
+export interface FileOptions {
+  /** Show it in the browser (an image) instead of downloading it. */
+  inline?: boolean;
+  /** Defaults to no-store: exports hold private data. */
+  cacheControl?: string;
+}
+
 export class FileResponse {
   constructor(
     readonly filename: string,
     readonly contentType: string,
     readonly body: string | Buffer,
+    readonly options: FileOptions = {},
   ) {}
 }
 
@@ -122,7 +130,7 @@ export function createRouter(basePath: string, tag: string) {
       if (auth === 'public') {
         ctxAuth = { ...systemContext(null, meta.requestId), ip: meta.ip, userAgent: meta.userAgent };
       } else {
-        ctxAuth = await authenticateBearer(req.get('authorization'), meta, req.get('x-acting-organization'));
+        ctxAuth = await authenticateBearer(req.get('authorization'), meta);
         if (auth === 'org' && !ctxAuth.orgId) {
           throw new AppError(403, 'FORBIDDEN', 'This screen is only available inside a salon account.');
         }
@@ -132,8 +140,9 @@ export function createRouter(basePath: string, tag: string) {
         if (ctxAuth.mfaSetupRequired && !options.allowUnenrolled) {
           throw new AppError(403, 'MFA_SETUP_REQUIRED', 'Your salon requires two-step sign-in. Set it up to continue.');
         }
+        // Platform administrators (the developer, also inside a salon in support mode) may use screens still in development.
         if (screen && !ctxAuth.isPlatformAdmin && !(await isScreenLive(screen))) {
-          throw new AppError(403, 'SCREEN_NOT_RELEASED', 'This part of SalonOS is not available yet. It is still being finished.');
+          throw new AppError(403, 'SCREEN_NOT_RELEASED', `This part of ${BRAND.full} is not available yet. It is still being finished.`);
         }
         if (permissions.length && !permissions.some((p) => ctxAuth.permissions.has(p))) {
           throw new AppError(403, 'FORBIDDEN', "You don't have permission to do this. Ask your manager or salon owner for access.");
@@ -154,8 +163,8 @@ export function createRouter(basePath: string, tag: string) {
         query = parsed.data;
       }
 
-      // A developer working inside a salon is held to row-level security like the owner; otherwise platform administrators see across salons.
-      const scope = { orgId: ctxAuth.orgId, platform: auth === 'platform' || (ctxAuth.isPlatformAdmin && !ctxAuth.actingOrgId), userId: ctxAuth.userId || null };
+      // Support mode keeps the database's tenant rules on: a platform administrator inside a salon sees only that salon.
+      const scope = { orgId: ctxAuth.orgId, platform: auth === 'platform' || (ctxAuth.isPlatformAdmin && !ctxAuth.supportMode), userId: ctxAuth.userId || null };
       const result = await handler({
         req,
         res,
@@ -173,8 +182,8 @@ export function createRouter(basePath: string, tag: string) {
         res.status(200).json({ success: true, data: result.rows, meta: result.meta });
       } else if (result instanceof FileResponse) {
         res.setHeader('Content-Type', result.contentType);
-        res.setHeader('Content-Disposition', `attachment; filename="${result.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
-        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Disposition', `${result.options.inline ? 'inline' : 'attachment'}; filename="${result.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`);
+        res.setHeader('Cache-Control', result.options.cacheControl ?? 'no-store');
         res.status(200).send(result.body);
       } else {
         res.status(options.status ?? (method === 'post' ? 201 : 200)).json({ success: true, data: result });

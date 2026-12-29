@@ -69,3 +69,8 @@ export function financialPeriodKey(date: string, country: string): string {
   }
   return String(dt.year);
 }
+
+/** The last moment of a local day (e.g. a plan that runs "until 31 January" ends at 23:59:59 that day). */
+export function endOfLocalDay(date: string, timezone: string): Date {
+  return DateTime.fromISO(date, { zone: timezone }).endOf('day').toJSDate();
+}

@@ -5,6 +5,7 @@ import {
   type AppointmentStatusInput,
   type CreateAppointmentInput,
   type CreateWalkInInput,
+  type CustomValues,
   type MoveAppointmentInput,
   type UpdateAppointmentInput,
 } from '@salon/shared';
@@ -21,7 +22,9 @@ import { createCustomerRecord, refreshCustomerStats } from '../customers/service
 import { computeAvailability, type Interval } from '../scheduling/engine.js';
 import { effectiveBuffer, loadDayContext, loadServicesForBranch, loadStaffDays } from '../scheduling/loader.js';
 import { cancelAppointmentReminders, queueAppointmentMessages, queueVisitThankYou } from './messages.js';
-import { planItems, summarizePlans, type ExistingItem, type ItemPlan } from './planner.js';
+import { checkPackagesBought, planItems, summarizePlans, type ExistingItem, type ItemPlan } from './planner.js';
+import { bookingChanged, staffStarts } from '../staff-notifications/service.js';
+import { customValuesText, parseCustomValues, resolveCustomValues } from '../custom-fields/routes.js';
 
 const MINUTE = 60_000;
 const BLOCKING: AppointmentStatus[] = ['scheduled', 'confirmed', 'checked_in', 'in_service', 'completed'];
@@ -87,6 +90,7 @@ async function insertItems(tx: Tx, orgId: string, branchId: string, appointmentI
         bufferMinutes: p.bufferMinutes,
         price: p.price,
         customerPackageItemId: p.customerPackageItemId,
+        buyPackageId: p.buyPackageId,
         blocksSchedule: blocks && p.staffId !== null && p.startAt !== null,
       })),
     )
@@ -106,6 +110,7 @@ export async function createAppointment(tx: Tx, auth: AuthContext, input: Create
   if (input.items.some((i) => i.startAt && new Date(i.startAt).getTime() > latest)) {
     throw new AppError(422, 'BOOKING_TOO_FAR', `Bookings can be made up to ${settings.maxAdvanceBookingDays} days ahead. Choose an earlier date.`);
   }
+  const customValues = input.customValues ? await resolveCustomValues(tx, orgId, 'appointment', input.customValues) : {};
   const plans = await planItems(tx, input.items, {
     orgId,
     branch,
@@ -134,12 +139,14 @@ export async function createAppointment(tx: Tx, auth: AuthContext, input: Create
       estimatedAmount: sum.estimatedAmount,
       notes: input.notes ?? null,
       internalNotes: input.internalNotes ?? null,
+      customValues: JSON.stringify(customValues),
       createdBy: auth.userId || null,
       updatedBy: auth.userId || null,
     })
     .returning('id')
     .executeTakeFirstOrThrow();
   await insertItems(tx, orgId, branch.id, row.id, plans, true);
+  await bookingChanged(tx, auth, orgId, settings, row.id, new Map());
   await addEvent(tx, auth, orgId, row.id, 'created', { source: input.source, items: plans.length }, { to: status });
   await audit(tx, auth, {
     action: 'appointment.created',
@@ -154,8 +161,8 @@ export async function createAppointment(tx: Tx, auth: AuthContext, input: Create
 }
 
 // ───────────── Edit / move ─────────────
-const signature = (items: Array<{ serviceId: string; staffId: string | null; startAt: Date | null; durationMinutes: number }>) =>
-  items.map((i) => `${i.serviceId}|${i.staffId}|${i.startAt?.getTime() ?? 'x'}|${i.durationMinutes}`).join(',');
+const signature = (items: Array<{ serviceId: string; staffId: string | null; startAt: Date | null; durationMinutes: number; customerPackageItemId: string | null; buyPackageId: string | null }>) =>
+  items.map((i) => `${i.serviceId}|${i.staffId}|${i.startAt?.getTime() ?? 'x'}|${i.durationMinutes}|${i.customerPackageItemId ?? ''}|${i.buyPackageId ?? ''}`).join(',');
 
 async function applyItemChange(
   tx: Tx,
@@ -165,7 +172,7 @@ async function applyItemChange(
   settings: OrgSettings,
   a: AppointmentRow,
   items: AppointmentItemInput[],
-  opts: { allowOutsideHours: boolean; notifyCustomer: boolean },
+  opts: { allowOutsideHours: boolean; notifyCustomer: boolean; checkPackageSale: boolean },
 ): Promise<{ rescheduled: boolean }> {
   if (a.invoiceId) throw new AppError(409, 'APPOINTMENT_ALREADY_BILLED', 'This appointment has already been billed, so its services cannot be changed.');
   if (['completed', 'cancelled', 'no_show'].includes(a.status)) {
@@ -173,11 +180,12 @@ async function applyItemChange(
   }
   const existing = await tx
     .selectFrom('appointmentItems')
-    .select(['serviceId', 'staffId', 'startAt', 'durationMinutes', 'sortOrder'])
+    .select(['serviceId', 'staffId', 'startAt', 'durationMinutes', 'sortOrder', 'customerPackageItemId', 'buyPackageId'])
     .where('appointmentId', '=', a.id)
     .orderBy('sortOrder')
     .execute();
   const existingItems: ExistingItem[] = existing.map((e) => ({ serviceId: e.serviceId, staffId: e.staffId, startAt: e.startAt }));
+  const startsBefore = await staffStarts(tx, a.id);
 
   const plans = await planItems(tx, items, {
     orgId,
@@ -188,10 +196,12 @@ async function applyItemChange(
     allowOutsideHours: opts.allowOutsideHours,
     allowPast: ['checked_in', 'in_service'].includes(a.status),
     existing: existingItems,
+    // A package newly chosen for this visit must be on sale; one agreed earlier is kept as it was.
+    checkPackageSale: opts.checkPackageSale || items.some((i) => i.buyPackageId && !existing.some((e) => e.buyPackageId === i.buyPackageId)),
   });
   const sum = summarizePlans(plans);
   const before = signature(existing);
-  const after = signature(plans.map((p) => ({ serviceId: p.serviceId, staffId: p.staffId, startAt: p.startAt, durationMinutes: p.durationMinutes })));
+  const after = signature(plans);
   const servicesChanged = existing.map((e) => e.serviceId).join() !== plans.map((p) => p.serviceId).join();
   const staffChanged = existing.map((e) => e.staffId).join() !== plans.map((p) => p.staffId).join();
   const timeChanged = existing.map((e) => e.startAt?.getTime()).join() !== plans.map((p) => p.startAt!.getTime()).join();
@@ -202,6 +212,7 @@ async function applyItemChange(
     if (['in_service'].includes(a.status)) {
       await tx.updateTable('appointmentItems').set({ status: 'in_service' }).where('appointmentId', '=', a.id).where('sortOrder', '=', 0).execute();
     }
+    await bookingChanged(tx, auth, orgId, settings, a.id, startsBefore);
   }
   // A waiting walk-in being given a time is a first booking, not a reschedule.
   const isReschedule = timeChanged && a.status !== 'waiting';
@@ -235,6 +246,12 @@ export async function updateAppointment(tx: Tx, auth: AuthContext, id: string, i
   const a = await lockAppointment(tx, auth, orgId, id);
   assertVersion(a, input.version);
   const [branch, settings] = await Promise.all([loadBranch(tx, orgId, a.branchId), loadSettings(tx, orgId)]);
+  // Checked first, so a wrong answer changes nothing else. Answers to archived questions are kept.
+  let customValues: CustomValues | undefined;
+  if (input.customValues !== undefined) {
+    const stored = await tx.selectFrom('appointments').select(customValuesText().as('json')).where('id', '=', id).executeTakeFirstOrThrow();
+    customValues = await resolveCustomValues(tx, orgId, 'appointment', input.customValues, parseCustomValues(stored.json));
+  }
 
   if (input.customerId && input.customerId !== a.customerId) {
     if (a.invoiceId) throw new AppError(409, 'APPOINTMENT_ALREADY_BILLED', 'This appointment has already been billed.');
@@ -247,6 +264,7 @@ export async function updateAppointment(tx: Tx, auth: AuthContext, id: string, i
     await applyItemChange(tx, auth, orgId, branch, settings, { ...a, customerId: input.customerId ?? a.customerId }, input.items, {
       allowOutsideHours: overrideHours(auth, settings, input.allowOutsideHours ?? false),
       notifyCustomer: input.notifyCustomer ?? true,
+      checkPackageSale: false, // only packages newly added to the visit are checked (see applyItemChange)
     });
   }
 
@@ -255,6 +273,7 @@ export async function updateAppointment(tx: Tx, auth: AuthContext, id: string, i
     .set({
       ...(input.notes !== undefined ? { notes: input.notes } : {}),
       ...(input.internalNotes !== undefined ? { internalNotes: input.internalNotes } : {}),
+      ...(customValues !== undefined ? { customValues: JSON.stringify(customValues) } : {}),
       updatedBy: auth.userId || null,
       version: a.version + 1,
     })
@@ -270,7 +289,7 @@ export async function moveAppointment(tx: Tx, auth: AuthContext, id: string, inp
   const [branch, settings] = await Promise.all([loadBranch(tx, orgId, a.branchId), loadSettings(tx, orgId)]);
   const rows = await tx
     .selectFrom('appointmentItems')
-    .select(['id', 'serviceId', 'staffId', 'startAt', 'durationMinutes', 'customerPackageItemId'])
+    .select(['id', 'serviceId', 'staffId', 'startAt', 'durationMinutes', 'customerPackageItemId', 'buyPackageId'])
     .where('appointmentId', '=', id)
     .orderBy('sortOrder')
     .execute();
@@ -286,11 +305,13 @@ export async function moveAppointment(tx: Tx, auth: AuthContext, id: string, inp
       startAt: isDragged ? input.startAt : r.startAt.toISOString(),
       durationMinutes: isDragged && input.durationMinutes ? input.durationMinutes : r.durationMinutes,
       customerPackageItemId: r.customerPackageItemId,
+      buyPackageId: r.buyPackageId,
     };
   });
   const { rescheduled } = await applyItemChange(tx, auth, orgId, branch, settings, a, items, {
     allowOutsideHours: overrideHours(auth, settings, input.allowOutsideHours ?? false),
     notifyCustomer: input.notifyCustomer ?? true,
+    checkPackageSale: false,
   });
   await tx.updateTable('appointments').set({ updatedBy: auth.userId || null, version: a.version + 1 }).where('id', '=', id).execute();
   await audit(tx, auth, {
@@ -340,6 +361,7 @@ export async function changeStatus(tx: Tx, auth: AuthContext, id: string, input:
   }
 
   const now = new Date();
+  const startsBefore = to === 'cancelled' ? await staffStarts(tx, id) : null;
   const patch: Record<string, unknown> = { status: to, updatedBy: auth.userId || null, version: a.version + 1 };
   const itemPatch: Record<string, unknown> = {};
 
@@ -383,12 +405,12 @@ export async function changeStatus(tx: Tx, auth: AuthContext, id: string, input:
     const branch = await loadBranch(tx, orgId, a.branchId);
     const rows = await tx
       .selectFrom('appointmentItems')
-      .select(['serviceId', 'staffId', 'startAt', 'durationMinutes', 'customerPackageItemId'])
+      .select(['serviceId', 'staffId', 'startAt', 'durationMinutes', 'customerPackageItemId', 'buyPackageId'])
       .where('appointmentId', '=', id)
       .orderBy('sortOrder')
       .execute();
-    const items: AppointmentItemInput[] = rows.map((r) => ({ serviceId: r.serviceId, staffId: r.staffId!, startAt: r.startAt!.toISOString(), durationMinutes: r.durationMinutes, customerPackageItemId: r.customerPackageItemId }));
-    await planItems(tx, items, { orgId, branch, settings, customerId: a.customerId, excludeAppointmentId: id, allowOutsideHours: true, allowPast: true });
+    const items: AppointmentItemInput[] = rows.map((r) => ({ serviceId: r.serviceId, staffId: r.staffId!, startAt: r.startAt!.toISOString(), durationMinutes: r.durationMinutes, customerPackageItemId: r.customerPackageItemId, buyPackageId: r.buyPackageId }));
+    await planItems(tx, items, { orgId, branch, settings, customerId: a.customerId, excludeAppointmentId: id, allowOutsideHours: true, allowPast: true, checkPackageSale: false });
     await tx.updateTable('appointmentItems').set({ status: 'pending', blocksSchedule: true }).where('appointmentId', '=', id).execute();
     await addEvent(tx, auth, orgId, id, 'restored', null, { from, to });
   }
@@ -434,6 +456,7 @@ export async function changeStatus(tx: Tx, auth: AuthContext, id: string, input:
   if (to === 'cancelled' || to === 'no_show') {
     await cancelAppointmentReminders(tx, orgId, id, to === 'cancelled' ? 'Appointment was cancelled' : 'Marked as no-show');
     if (to === 'cancelled') await queueAppointmentMessages(tx, auth, orgId, settings, id, 'cancellation', { reminders: false, message: input.notifyCustomer ?? true });
+    if (startsBefore) await bookingChanged(tx, auth, orgId, settings, id, startsBefore, { cancelled: true });
   }
   if (restoring && a.startAt) {
     await queueAppointmentMessages(tx, auth, orgId, settings, id, 'confirmation', { reminders: true, message: false });
@@ -469,6 +492,7 @@ export async function createWalkIn(tx: Tx, auth: AuthContext, input: CreateWalkI
     ? await tx.selectFrom('staffServices').select(['staffId', 'serviceId', 'durationMinutes']).where('staffId', 'in', staffIds).where('isActive', '=', true).execute()
     : [];
   const today = todayIn(branch.timezone);
+  const bought = await checkPackagesBought(tx, { orgId, branchId: branch.id, customerId, date: today, checkSale: true }, input.items);
   const bookingNumber = await nextBookingNumber(tx, orgId, settings.bookingPrefix, today);
   const queueNumber = await nextQueueNumber(tx, orgId, branch.id, today);
 
@@ -494,7 +518,7 @@ export async function createWalkIn(tx: Tx, auth: AuthContext, input: CreateWalkI
       localDate: today,
       queueNumber,
       totalDurationMinutes: lines.reduce((a, l) => a + l.duration, 0),
-      estimatedAmount: lines.reduce((a, l) => a + l.service.price, 0),
+      estimatedAmount: lines.reduce((a, l) => a + (l.item.buyPackageId ? 0 : l.service.price), 0) + [...bought.values()].reduce((a, p) => a + p.price, 0),
       notes: input.notes ?? null,
       arrivedAt: new Date(),
       createdBy: auth.userId,
@@ -514,7 +538,8 @@ export async function createWalkIn(tx: Tx, auth: AuthContext, input: CreateWalkI
         sortOrder: l.index,
         durationMinutes: l.duration,
         bufferMinutes: effectiveBuffer([l.service], settings),
-        price: l.service.price,
+        price: l.item.buyPackageId ? 0 : l.service.price,
+        buyPackageId: l.item.buyPackageId ?? null,
         blocksSchedule: false,
       })),
     )
@@ -524,6 +549,8 @@ export async function createWalkIn(tx: Tx, auth: AuthContext, input: CreateWalkI
 
   if (input.startNow) {
     await assignWalkIn(tx, auth, appt.id, { assignments: lines.map((l) => ({ index: l.index, staffId: l.item.staffId! })), startNow: true });
+  } else if (input.items.some((i) => i.staffId)) {
+    await bookingChanged(tx, auth, orgId, settings, appt.id, new Map(), { walkIn: true });
   }
   return appt.id;
 }
@@ -542,6 +569,7 @@ export async function assignWalkIn(tx: Tx, auth: AuthContext, id: string, input:
   assertVersion(a, input.version);
   const [branch, settings] = await Promise.all([loadBranch(tx, orgId, a.branchId), loadSettings(tx, orgId)]);
   const rows = await tx.selectFrom('appointmentItems').selectAll().where('appointmentId', '=', id).orderBy('sortOrder').execute();
+  const startsBefore = await staffStarts(tx, id);
 
   const staffFor = rows.map((r, i) => input.assignments.find((x) => x.itemId === r.id)?.staffId ?? input.assignments.find((x) => x.index === i)?.staffId ?? r.staffId);
   if (staffFor.some((s) => !s)) throw new AppError(422, 'STAFF_UNAVAILABLE', 'Choose a team member for each service.');
@@ -581,13 +609,13 @@ export async function assignWalkIn(tx: Tx, auth: AuthContext, id: string, input:
       if (slot === undefined) throw new AppError(422, 'STAFF_UNAVAILABLE', `${staffDay.displayName} has no free time left today. Choose another team member.`, { staffId });
       start = slot;
     }
-    planInput.push({ serviceId: row.serviceId, staffId, startAt: new Date(start).toISOString(), durationMinutes: row.durationMinutes, customerPackageItemId: row.customerPackageItemId });
+    planInput.push({ serviceId: row.serviceId, staffId, startAt: new Date(start).toISOString(), durationMinutes: row.durationMinutes, customerPackageItemId: row.customerPackageItemId, buyPackageId: row.buyPackageId });
     const end = start + row.durationMinutes * MINUTE;
     extraBusy.set(staffId, [...(extraBusy.get(staffId) ?? []), { start, end: end + buffer * MINUTE }]);
     cursor = end + buffer * MINUTE;
   }
 
-  const plans = await planItems(tx, planInput, { orgId, branch, settings, customerId: a.customerId, excludeAppointmentId: id, allowOutsideHours: false, allowPast: true });
+  const plans = await planItems(tx, planInput, { orgId, branch, settings, customerId: a.customerId, excludeAppointmentId: id, allowOutsideHours: false, allowPast: true, checkPackageSale: false });
   for (const [i, row] of rows.entries()) {
     const p = plans[i]!;
     await tx
@@ -627,4 +655,5 @@ export async function assignWalkIn(tx: Tx, auth: AuthContext, id: string, input:
     .execute();
   await addEvent(tx, auth, orgId, id, 'status_changed', { assignments: planInput.map((p) => ({ serviceId: p.serviceId, staffId: p.staffId, startAt: p.startAt })) }, { from: 'waiting', to });
   await audit(tx, auth, { action: 'walkin.assigned', entityType: 'appointment', entityId: id, branchId: a.branchId, summary: `Walk-in ${a.bookingNumber} assigned${input.startNow ? ' and started' : ''}`, after: { staff: planInput.map((p) => p.staffId), startAt: sum.startAt } });
+  await bookingChanged(tx, auth, orgId, settings, id, startsBefore, { walkIn: true });
 }

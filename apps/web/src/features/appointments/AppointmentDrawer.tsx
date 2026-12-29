@@ -1,19 +1,26 @@
-import type { AppointmentEventDto } from '@salon/shared';
+import type { AppointmentDto, AppointmentEventDto, CustomFieldDto } from '@salon/shared';
 import { APPOINTMENT_SOURCE_LABELS } from '@salon/shared';
-import { useQuery } from '@tanstack/react-query';
-import { Clock, Package, Phone, Receipt } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Clock, Copy, MessageCircle, Package, Pencil, Phone, Receipt } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Money, PaymentBadge, PendingChip, StatusBadge } from '@/components/common/badges';
+import { checkAnswers, CustomAnswerList, CustomFieldInputs, customFieldErrors, startingAnswers, useCustomFields, type CustomAnswers } from '@/components/common/CustomFields';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, ErrorState, InlineNotice, Skeleton } from '@/components/ui/display';
-import { Drawer, Menu } from '@/components/ui/overlay';
+import { Drawer, Menu, Modal } from '@/components/ui/overlay';
+import { Input } from '@/components/ui/form';
+import { toast } from 'sonner';
+import { toastError } from '@/app/providers';
 import { api } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useFeature, useUser } from '@/lib/auth';
+import { Field, Textarea } from '@/components/ui/form';
+import { RepeatDialog, everyLabel } from './RepeatDialog';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime, fmtDay, fmtDuration, fmtTime } from '@/lib/format';
 import { useAppointment } from '@/lib/queries';
-import { nextActions, useAppointmentActions } from './actions';
+import { nextActions, useAppointmentActions, useRefreshAppointments } from './actions';
+import { friendlyError } from '@/lib/errors';
 
 const EVENT_LABEL: Record<string, string> = { created: 'Booked', status_changed: 'Status changed', rescheduled: 'Moved to a new time', staff_changed: 'Team member changed', services_changed: 'Services changed', restored: 'Restored', billed: 'Billing', note: 'Note' };
 
@@ -27,7 +34,30 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
   const a = q.data;
   const list = a ? nextActions(a, (p) => can(p), actions) : [];
   const primary = list.find((x) => x.primary);
-  const secondary = list.filter((x) => !x.primary);
+  // The customer's private link (their booking and, with self-service, their other visits), to send by hand.
+  const [link, setLink] = useState<string | null>(null);
+  const makeLink = useMutation({ mutationFn: () => api.post<{ url: string }>(`/appointments/${id}/customer-link`), onSuccess: (r) => setLink(r.url), onError: toastError });
+  const canLink = !!a && a.status !== 'waiting' && can('appointments.create');
+  // Repeating visits: set up a repeat, or stop this visit and the later ones.
+  const featureOn = useFeature();
+  const [repeating, setRepeating] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  // The business's own fields: answers given at booking (archived fields too), editable while the visit is open.
+  const customFields = useCustomFields('appointment', { includeArchived: true });
+  const allFields = customFields.data ?? [];
+  const activeFields = allFields.filter((f) => f.status === 'active');
+  const [editingDetails, setEditingDetails] = useState(false);
+  const answered = !!a && allFields.some((f) => a.customValues[f.key] !== undefined);
+  const canEditDetails = !!a && activeFields.length > 0 && can('appointments.update') && !['cancelled', 'no_show'].includes(a.status);
+  const upcoming = !!a && ['scheduled', 'confirmed'].includes(a.status) && !!a.startAt;
+  const canRepeat = upcoming && !a!.series && can('appointments.create') && featureOn('recurring');
+  const canStop = upcoming && (a!.series?.later ?? 0) > 0 && can('appointments.cancel');
+  const secondary = [
+    ...list.filter((x) => !x.primary),
+    ...(canRepeat ? [{ label: 'Repeat this booking…', run: () => setRepeating(true), tone: undefined }] : []),
+    ...(canLink ? [{ label: 'Customer’s booking link', run: () => makeLink.mutate(), tone: undefined }] : []),
+    ...(canStop ? [{ label: 'Cancel this and later visits…', run: () => setStopping(true), tone: 'danger' as const }] : []),
+  ];
 
   return (
     <>
@@ -57,6 +87,7 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
               <StatusBadge status={a.status} />
               {a.paymentStatus && <PaymentBadge status={a.paymentStatus} />}
               {a.rescheduleCount > 0 && <Badge tone="neutral">Rescheduled {a.rescheduleCount}×</Badge>}
+              {a.series && <Badge tone="info">{everyLabel(a.series.everyWeeks)}{a.series.position ? ` · visit ${a.series.position} of ${a.series.count}` : ''}</Badge>}
             </div>
 
             <div className="flex items-start gap-3 rounded-xl border border-line p-3">
@@ -81,7 +112,7 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
                       <p className="truncate text-sm font-medium text-fg">{i.serviceName}</p>
                       <p className="text-xs text-muted">{i.staffName ?? 'No team member yet'}{i.startAt ? ` · ${fmtTime(i.startAt, timezone)}` : ''} · {fmtDuration(i.durationMinutes)}</p>
                     </div>
-                    {i.customerPackageItemId ? <Badge tone="success"><Package className="size-3" aria-hidden /> Package</Badge> : <Money value={i.price} className="text-sm" />}
+                    {i.buyPackageName ? <Badge tone="success"><Package className="size-3" aria-hidden /> {i.buyPackageName} (bought at this visit)</Badge> : i.customerPackageItemId ? <Badge tone="success"><Package className="size-3" aria-hidden /> Package</Badge> : <Money value={i.price} className="text-sm" />}
                   </li>
                 ))}
               </ul>
@@ -90,6 +121,15 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
 
             {a.invoiceNumber && (
               <InlineNotice tone="success" title={`Billed: ${a.invoiceNumber}`} action={a.invoiceId ? <Link to={`/billing/bills/${a.invoiceId}`} onClick={onClose} className="text-sm font-medium underline">View bill</Link> : undefined} />
+            )}
+            {(answered || canEditDetails) && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-muted">Details</p>
+                  {canEditDetails && <Button size="sm" variant="ghost" icon={<Pencil className="size-3.5" />} onClick={() => setEditingDetails(true)}>{answered ? 'Edit' : 'Add details'}</Button>}
+                </div>
+                {answered ? <CustomAnswerList fields={allFields} values={a.customValues} timezone={timezone} className="rounded-xl border border-line p-3" /> : <p className="text-sm text-muted">Nothing filled in yet.</p>}
+              </div>
             )}
             {a.notes && (
               <div>
@@ -124,6 +164,75 @@ export function AppointmentDrawer({ id, onClose }: { id: string; onClose: () => 
         )}
       </Drawer>
       {actions.dialogs}
+      {link && a && <BookingLinkDialog url={link} customerName={a.customer.fullName} mobile={a.customer.mobile} onClose={() => setLink(null)} />}
+      {repeating && a && <RepeatDialog appointment={a} timezone={timezone} onClose={() => setRepeating(false)} />}
+      {editingDetails && a && <DetailsDialog appointment={a} fields={activeFields} onClose={() => setEditingDetails(false)} />}
+      {stopping && a?.series && <StopRepeatsDialog id={a.id} later={a.series.later} onClose={() => setStopping(false)} />}
     </>
+  );
+}
+
+/** A fresh private link for the customer: copy it, or send it on WhatsApp with a short note. */
+function BookingLinkDialog({ url, customerName, mobile, onClose }: { url: string; customerName: string; mobile: string | null; onClose: () => void }) {
+  const salon = useUser().organization?.name ?? 'the salon';
+  const phone = mobile && /^[+\d\s-]+$/.test(mobile) ? mobile.replace(/[^\d]/g, '') : '';
+  const text = encodeURIComponent(`Hi ${customerName.split(' ')[0]}, here is your booking at ${salon}. You can see it, change it or book again here: ${url}`);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy. Select the link and copy it yourself.');
+    }
+  };
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Customer’s booking link" description={`A private link for ${customerName}. It opens this booking and their other visits. Anyone with the link can see them, so send it only to the customer.`} size="sm"
+      footer={<><Button variant="outline" icon={<Copy className="size-4" />} onClick={() => void copy()}>Copy link</Button>{phone.length >= 10 && <a className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg hover:opacity-90" href={`https://wa.me/${phone}?text=${text}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" aria-hidden />Send on WhatsApp</a>}</>}>
+      <Input readOnly value={url} aria-label="Booking link" onFocus={(e) => e.currentTarget.select()} />
+    </Modal>
+  );
+}
+
+/** Cancels this visit and the later ones of its series, with one message to the customer. */
+function StopRepeatsDialog({ id, later, onClose }: { id: string; later: number; onClose: () => void }) {
+  const client = useQueryClient();
+  const [reason, setReason] = useState('');
+  const stop = useMutation({
+    mutationFn: () => api.post<{ cancelled: number }>(`/appointments/${id}/cancel-following`, { reason: reason.trim() || undefined }),
+    onSuccess: async (r) => { toast.success(r.cancelled === 1 ? '1 visit cancelled' : `${r.cancelled} visits cancelled`); await client.invalidateQueries(); onClose(); },
+    onError: toastError,
+  });
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Cancel this and later visits?" description={`This visit and the ${later === 1 ? 'next one' : `${later} after it`} will be cancelled. Earlier visits stay booked.`} size="sm"
+      footer={<><Button variant="outline" onClick={onClose}>Keep them</Button><Button variant="danger" loading={stop.isPending} onClick={() => stop.mutate()}>Cancel {later + 1} visits</Button></>}>
+      <Field label="Reason" optional><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: moving away" /></Field>
+    </Modal>
+  );
+}
+
+/** Change the answers to the business's own appointment fields. No message goes to the customer. */
+function DetailsDialog({ appointment, fields, onClose }: { appointment: AppointmentDto; fields: CustomFieldDto[]; onClose: () => void }) {
+  const refresh = useRefreshAppointments();
+  const [answers, setAnswers] = useState<CustomAnswers>(() => startingAnswers(fields, appointment.customValues));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: () => api.put<AppointmentDto>(`/appointments/${appointment.id}`, { version: appointment.version, notifyCustomer: false, customValues: answers }),
+    onSuccess: () => { refresh(); toast.success('Details saved'); onClose(); },
+    onError: (e) => setErrors(customFieldErrors(e)),
+  });
+  const submit = () => {
+    const problems = checkAnswers(fields, answers, appointment.customValues);
+    setErrors(problems);
+    if (Object.keys(problems).length === 0) save.mutate();
+  };
+  const err = save.error && Object.keys(errors).length === 0 ? friendlyError(save.error) : null;
+  return (
+    <Modal open onOpenChange={(o) => !o && onClose()} title="Booking details" description={`${appointment.customer.fullName} · ${appointment.bookingNumber}`} persistent
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button loading={save.isPending} onClick={submit}>Save details</Button></>}>
+      <div className="space-y-4">
+        {err && <InlineNotice tone="danger" title={err.title}>{err.message}</InlineNotice>}
+        <CustomFieldInputs fields={fields} answers={answers} onChange={setAnswers} errors={errors} />
+      </div>
+    </Modal>
   );
 }

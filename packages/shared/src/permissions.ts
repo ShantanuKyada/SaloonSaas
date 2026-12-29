@@ -66,6 +66,8 @@ export const PERMISSIONS = {
   'settings.manage': { module: 'Administration', label: 'Manage salon settings' },
   'integrations.manage': { module: 'Administration', label: 'Manage WhatsApp, email, SMS and device connections' },
   'audit.view': { module: 'Administration', label: 'See activity log' },
+  'support.raise': { module: 'Administration', label: 'Raise support tickets and follow their own' },
+  'support.manage': { module: 'Administration', label: 'See and answer all of the salon\'s support tickets' },
 } as const satisfies Record<string, PermissionDef>;
 
 export type Permission = keyof typeof PERMISSIONS;
@@ -87,8 +89,10 @@ export interface RoleTemplate {
   permissions: Permission[];
 }
 
+// Front desk: bookings, walk-ins, customers, bills, payments and dues. Their home is the Front desk, which has the
+// live status they need; the branch's business story (revenue trends, team revenue) and attendance records are the
+// manager's.
 const RECEPTIONIST: Permission[] = [
-  'dashboard.branch',
   'appointments.view',
   'appointments.create',
   'appointments.update',
@@ -101,16 +105,18 @@ const RECEPTIONIST: Permission[] = [
   'customers.update',
   'services.view',
   'staff.view',
-  'attendance.view',
   'billing.view',
   'billing.create',
   'payments.collect',
   'ledger.view',
   'notifications.view',
+  'support.raise',
 ];
 
 const BRANCH_MANAGER: Permission[] = [
   ...RECEPTIONIST,
+  'dashboard.branch',
+  'attendance.view',
   'appointments.override_hours',
   'customers.archive',
   'customers.export',
@@ -128,6 +134,7 @@ const BRANCH_MANAGER: Permission[] = [
   'reports.financial',
   'reports.staff',
   'audit.view',
+  'support.manage',
 ];
 
 export const ROLE_TEMPLATES: RoleTemplate[] = [

@@ -76,13 +76,14 @@ export const TimeInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<H
 });
 
 /** Amount in rupees on screen, whole paise in the data. */
-export function MoneyInput({ value, onChange, currencySymbol = '₹', invalid, id, placeholder = '0', autoFocus, disabled, 'aria-describedby': describedBy, className }: { value: number | null | undefined; onChange: (minor: number | null) => void; currencySymbol?: string; invalid?: boolean; id?: string; placeholder?: string; autoFocus?: boolean; disabled?: boolean; 'aria-describedby'?: string; className?: string }) {
+export function MoneyInput({ value, onChange, currencySymbol = '₹', invalid, id, placeholder = '0', autoFocus, disabled, 'aria-describedby': describedBy, 'aria-label': ariaLabel, className }: { value: number | null | undefined; onChange: (minor: number | null) => void; currencySymbol?: string; invalid?: boolean; id?: string; placeholder?: string; autoFocus?: boolean; disabled?: boolean; 'aria-describedby'?: string; 'aria-label'?: string; className?: string }) {
   const [text, setText] = useState<string | null>(null);
   const shown = text ?? (value === null || value === undefined ? '' : String(value / 100));
   return (
     <Input
       id={id}
       aria-describedby={describedBy}
+      aria-label={ariaLabel}
       inputMode="decimal"
       autoFocus={autoFocus}
       disabled={disabled}

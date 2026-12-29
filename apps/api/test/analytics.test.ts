@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { REPORTS } from '../src/modules/reports/definitions.js';
-import { api, at, authed, createBranch, createCustomer, createService, createStaff, createTenant, createUserWithRole, futureDate, login, TZ, type Tenant } from './helpers.js';
+import { api, at, authed, bookingDate, createBranch, createCustomer, createService, createStaff, createTenant, createUserWithRole, futureDate, login, TZ, type Tenant } from './helpers.js';
 
 let t: Tenant;
 let owner: ReturnType<typeof authed>;
@@ -76,8 +76,12 @@ describe('owner dashboard', () => {
     const ownBranch = await authed(managerA.token).get(`/dashboard/branch?branchId=${t.branchId}`);
     expect(ownBranch.status).toBe(200);
     expect(ownBranch.body.data.today).toMatchObject({ revenue: 440000, outstanding: 120000 });
-    const ownerOnly = await authed(managerA.token).get(`/dashboard/owner?from=${today}&to=${today}`);
-    expect(ownerOnly.status).toBe(403);
+    // The business dashboard is open to the manager, for their own branch only.
+    const story = await authed(managerA.token).get(`/dashboard/owner?from=${today}&to=${today}`);
+    expect(story.status).toBe(200);
+    expect(story.body.data.revenue.today.value).toBe(440000);
+    expect(story.body.data.branches.map((b: { branchId: string }) => b.branchId)).toEqual([t.branchId]);
+    expect((await authed(managerA.token).get(`/dashboard/owner?from=${today}&to=${today}&branchId=${branchB}`)).status).toBe(403);
   });
 });
 
@@ -231,7 +235,7 @@ describe('staff home screen and privacy', () => {
     const staffUser = await createUserWithRole(t, 'staff', { name: 'Priya Login' });
     await owner.patch(`/users/${staffUser.id}`).send({ staffId: priya });
     const token = await login(staffUser.email);
-    const date = futureDate(2);
+    const date = bookingDate(2);
     const booked = await owner.post('/appointments').send({ branchId: t.branchId, customerId: meera, items: [{ serviceId: facial, staffId: priya, startAt: at(date, '11:00') }, ] });
     expect(booked.status).toBe(201);
     await owner.post('/appointments').send({ branchId: t.branchId, customerId: meera, items: [{ serviceId: hairSpa, staffId: rahul, startAt: at(date, '11:00') }] });
@@ -271,6 +275,16 @@ describe('search and activity log', () => {
     const booking = appts.body.data[0].bookingNumber as string;
     expect((await owner.get(`/search?q=${booking}`)).body.data.appointments[0].title).toContain(booking);
     expect((await owner.get('/search?q=x')).status).toBe(400);
+  });
+
+  it('treats a search as a phone number only when it has no letters', async () => {
+    const names = async (path: string) => ((await owner.get(path)).body.data as Array<{ fullName?: string; customer?: { fullName: string } }>).map((r) => r.fullName ?? r.customer?.fullName);
+    // Meera's number is 98765 43210: digits alone (with spaces or +91) find her...
+    expect(await names('/customers?search=%2B91%2098765')).toContain('Meera Patel');
+    expect(await names('/appointments?search=543210&pageSize=100')).toContain('Meera Patel');
+    // ...but the same digits inside a name or code do not bring her up.
+    expect(await names('/customers?search=Room%20543')).not.toContain('Meera Patel');
+    expect(await names('/appointments?search=E2E%201M543&pageSize=100')).not.toContain('Meera Patel');
   });
 
   it('records who did what, and keeps it away from people without access', async () => {

@@ -191,6 +191,7 @@ export const NOTIFICATION_EVENT_TYPES = [
   'offer',
   'birthday',
   're_engagement',
+  'staff_new_booking',
   'visit_thank_you',
   'invoice_sent',
 ] as const;
@@ -205,6 +206,7 @@ export const NOTIFICATION_EVENT_LABELS: Record<NotificationEventType, string> = 
   offer: 'Offer',
   birthday: 'Birthday wishes',
   re_engagement: 'We miss you',
+  staff_new_booking: 'New booking (team)',
   visit_thank_you: 'Thank you after the visit',
   invoice_sent: 'Bill sent to the customer',
 };
@@ -218,6 +220,7 @@ export const NOTIFICATION_EVENT_CATEGORY: Record<NotificationEventType, Notifica
   offer: 'offers',
   birthday: 'offers',
   re_engagement: 'offers',
+  staff_new_booking: 'appointment',
   visit_thank_you: 'appointment',
   invoice_sent: 'receipt',
 };
@@ -262,7 +265,7 @@ export const OFFER_DISCOUNT_TYPES = ['percentage', 'flat'] as const;
 export type OfferDiscountType = (typeof OFFER_DISCOUNT_TYPES)[number];
 export const OFFER_SCOPES = ['all_services', 'services', 'categories', 'combo'] as const;
 export type OfferScope = (typeof OFFER_SCOPES)[number];
-export const OFFER_ELIGIBILITY = ['all', 'first_visit', 'birthday', 'loyalty', 'specific_customers'] as const;
+export const OFFER_ELIGIBILITY = ['all', 'first_visit', 'birthday', 'loyalty', 'specific_customers', 'members'] as const;
 export type OfferEligibility = (typeof OFFER_ELIGIBILITY)[number];
 export const OFFER_ELIGIBILITY_LABELS: Record<OfferEligibility, string> = {
   all: 'All customers',
@@ -270,6 +273,7 @@ export const OFFER_ELIGIBILITY_LABELS: Record<OfferEligibility, string> = {
   birthday: 'Birthday week',
   loyalty: 'Loyal customers',
   specific_customers: 'Selected customers',
+  members: 'Members only',
 };
 
 export const PACKAGE_SEGMENTS = ['all', 'new_customers', 'existing_customers'] as const;

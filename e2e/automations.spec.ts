@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { SALON_PASSWORD, USERS, apiAs, arrangeBooking, openSalonAsDeveloper, provisionSalon, signInAs, signInWith, uniqueMobile, uniqueName } from './helpers';
+import { SALON_PASSWORD, USERS, apiAs, arrangeBooking, openSalonInSupportMode, provisionSalon, signInAs, signInWith, uniqueMobile, uniqueName } from './helpers';
 
 // Messages → Automations: one screen to switch each automatic message on or off per channel, see how it is doing, and send
 // a test to your own phone. Each test that changes a switch uses its own salon. Messaging runs in test mode here, so no
@@ -15,7 +15,7 @@ test.describe('Automations', () => {
   test('the developer switches messages on and off per channel, and the choice sticks', async ({ page, request }) => {
     const salon = await provisionSalon(request);
     try {
-      await openSalonAsDeveloper(page, salon.name);
+      await openSalonInSupportMode(page, salon);
       await page.goto('/notifications/automations');
       await expect(page.getByRole('heading', { name: 'Automations' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Sent automatically' })).toBeVisible();
@@ -50,7 +50,7 @@ test.describe('Automations', () => {
   test('sends a test to a phone, and shows the WhatsApp text in the form Meta asks for', async ({ page, request }) => {
     const salon = await provisionSalon(request);
     try {
-      await openSalonAsDeveloper(page, salon.name);
+      await openSalonInSupportMode(page, salon);
       await page.goto('/notifications/automations');
       await page.getByRole('button', { name: 'Send a test of Booking confirmation' }).click();
       const dialog = page.getByRole('dialog', { name: 'Send a test: Booking confirmation' });
@@ -66,7 +66,10 @@ test.describe('Automations', () => {
 
       await dialog.getByLabel('Mobile number').fill('98765 43210');
       await dialog.getByRole('button', { name: 'Send test' }).click();
-      await expect(dialog.getByText('Test recorded')).toBeVisible();
+      // Accepted and queued. No delivery worker runs during the browser tests (CI starts only the API and the web app), so
+      // the dialog keeps waiting; with a worker running it turns into "Test recorded". Delivery itself is covered in
+      // automations.test.ts.
+      await expect(dialog.getByText(/Waiting for the message to be sent|Test recorded/)).toBeVisible();
       await dialog.getByRole('button', { name: 'Close' }).first().click();
 
       // The test went through the same path as real messages, so the delivery log shows it.

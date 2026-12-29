@@ -1,12 +1,13 @@
 import { createHmac } from 'node:crypto';
 import { NOTIFICATION_EVENT_TYPES } from '@salon/shared';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { env } from '../src/config/env.js';
 import { withSystem } from '../src/db/tenant.js';
 import { ConsoleProvider, ProviderError } from '../src/integrations/notifications/providers.js';
 import { isPrivateAddress } from '../src/core/net.js';
 import { decideAttendance } from '../src/modules/attendance/service.js';
 import { dispatchDue } from '../src/modules/notifications/dispatcher.js';
-import { api, at, authed, createCustomer, createService, createStaff, createTenant, futureDate, type Tenant } from './helpers.js';
+import { api, at, authed, bookingDate, createCustomer, createService, createStaff, createTenant, futureDate, type Tenant } from './helpers.js';
 
 let t: Tenant;
 let owner: ReturnType<typeof authed>;
@@ -14,7 +15,7 @@ let hairSpa: string;
 let rahul: string;
 let priya: string;
 let meera: string;
-const date = futureDate(3);
+const date = bookingDate(3);
 
 const book = (customerId: string, staffId: string, time: string, extra: Record<string, unknown> = {}) =>
   owner.post('/appointments').send({ branchId: t.branchId, customerId, items: [{ serviceId: hairSpa, staffId, startAt: at(date, time) }], ...extra });
@@ -142,6 +143,26 @@ describe('notification failures never break the business', () => {
     expect(log.body.data.some((n: { id: string }) => n.id === failed.id)).toBe(true);
   });
 
+  it('records messages as skipped, not failed, when messaging is switched off', async () => {
+    const send = vi.spyOn(ConsoleProvider.prototype, 'send');
+    const res = await book(meera, priya, '10:30');
+    await withSystem((tx) => tx.updateTable('notifications').set({ status: 'cancelled' }).where('status', '=', 'queued').where('sourceId', '!=', res.body.data.id).execute());
+    const mode = env.NOTIFICATIONS_MODE;
+    env.NOTIFICATIONS_MODE = 'disabled';
+    try {
+      await dispatchDue(50);
+    } finally {
+      env.NOTIFICATIONS_MODE = mode;
+    }
+    const confirmations = (await notificationsFor(res.body.data.id)).filter((n) => n.eventType === 'appointment_confirmation');
+    expect(confirmations.length).toBeGreaterThan(0);
+    expect(confirmations.map((n) => n.status)).toEqual(confirmations.map(() => 'skipped'));
+    expect(send).not.toHaveBeenCalled();
+    const failed = await owner.get('/notifications?status=failed&pageSize=100');
+    const failedIds = new Set(failed.body.data.map((n: { id: string }) => n.id));
+    expect(confirmations.filter((n) => failedIds.has(n.id))).toEqual([]);
+  });
+
   it('re-checks consent at send time', async () => {
     const c = await createCustomer(t, 'Changes Mind', '9123400002');
     await owner.put(`/customers/${c}/preferences`).send({ marketingConsent: true, preferences: [] });
@@ -159,7 +180,7 @@ describe('notification failures never break the business', () => {
 describe('templates', () => {
   it('previews with sample data and rejects unknown placeholders', async () => {
     const list = await owner.get('/notification-templates');
-    expect(list.body.data.length).toBe(NOTIFICATION_EVENT_TYPES.length * 3); // every event on every channel
+    expect(list.body.data.length).toBe(NOTIFICATION_EVENT_TYPES.length * 3); // every event on every channel, the team's "new booking" included
     const wa = list.body.data.find((x: { eventType: string; channel: string }) => x.eventType === 'appointment_confirmation' && x.channel === 'whatsapp');
     const bad = await owner.put(`/notification-templates/${wa.id}`).send({ body: 'Hi {{customerName}} {{creditCardNumber}}', isActive: true });
     expect(bad.status).toBe(400);

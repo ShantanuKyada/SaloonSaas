@@ -5,14 +5,15 @@ import type { NotificationChannel, NotificationEventType } from './constants.js'
 
 export const TEMPLATE_VARIABLES: Record<NotificationEventType, string[]> = {
   appointment_confirmation: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'staff', 'bookingNumber', 'branchPhone', 'manageLink'],
-  appointment_reminder: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'staff', 'bookingNumber', 'branchPhone'],
+  appointment_reminder: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'staff', 'bookingNumber', 'branchPhone', 'manageLink'],
   appointment_cancellation: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'bookingNumber', 'branchPhone'],
-  appointment_rescheduled: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'staff', 'bookingNumber', 'branchPhone'],
+  appointment_rescheduled: ['customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'staff', 'bookingNumber', 'branchPhone', 'manageLink'],
   payment_receipt: ['customerName', 'salonName', 'branchName', 'amount', 'receiptNumber', 'method', 'date', 'balance'],
   outstanding_reminder: ['customerName', 'salonName', 'branchName', 'amount', 'branchPhone'],
   offer: ['customerName', 'salonName', 'message'],
   birthday: ['customerName', 'salonName', 'message'],
   re_engagement: ['customerName', 'salonName', 'message', 'daysSinceLastVisit'],
+  staff_new_booking: ['staffName', 'customerName', 'salonName', 'branchName', 'services', 'date', 'time', 'bookingNumber'],
   visit_thank_you: ['customerName', 'salonName', 'branchName', 'services', 'staff', 'branchPhone'],
   invoice_sent: ['customerName', 'salonName', 'branchName', 'billNumber', 'amount', 'paid', 'balance', 'date', 'branchPhone'],
 };
@@ -37,6 +38,7 @@ export const SAMPLE_TEMPLATE_VALUES: Record<string, string> = {
   balance: '₹500',
   message: 'Enjoy 10% off this week.',
   daysSinceLastVisit: '60',
+  staffName: 'Rahul',
 };
 
 export function renderTemplate(template: string, variables: Record<string, string | number | null | undefined>): string {
@@ -74,7 +76,7 @@ const whatsappAndSms: Array<[NotificationEventType, string, string, boolean?]> =
   [
     'appointment_confirmation',
     'Booking confirmation',
-    'Hi {{customerName}}, your appointment at {{salonName}} ({{branchName}}) is confirmed.\nService: {{services}}\nDate: {{date}}\nTime: {{time}}\nWith: {{staff}}\nBooking no: {{bookingNumber}}',
+    'Hi {{customerName}}, your appointment at {{salonName}} ({{branchName}}) is confirmed.\nService: {{services}}\nDate: {{date}}\nTime: {{time}}\nWith: {{staff}}\nBooking no: {{bookingNumber}}\nSee, change or book again: {{manageLink}}',
   ],
   [
     'appointment_reminder',
@@ -89,7 +91,7 @@ const whatsappAndSms: Array<[NotificationEventType, string, string, boolean?]> =
   [
     'appointment_rescheduled',
     'Booking moved',
-    'Hi {{customerName}}, your appointment at {{salonName}} ({{branchName}}) has moved to {{date}} at {{time}} with {{staff}}. Booking no: {{bookingNumber}}',
+    'Hi {{customerName}}, your appointment at {{salonName}} ({{branchName}}) has moved to {{date}} at {{time}} with {{staff}}. Booking no: {{bookingNumber}}\nSee or change it: {{manageLink}}',
   ],
   [
     'payment_receipt',
@@ -105,6 +107,8 @@ const whatsappAndSms: Array<[NotificationEventType, string, string, boolean?]> =
   ['offer', 'Offer', 'Hi {{customerName}}, a special offer from {{salonName}} for you: {{message}}'],
   ['birthday', 'Birthday wishes', 'Happy birthday {{customerName}}! Everyone at {{salonName}} wishes you a wonderful year. {{message}}'],
   ['re_engagement', 'We miss you', 'Hi {{customerName}}, we miss you at {{salonName}}! {{message}}'],
+  // Sent to the team member, not the customer.
+  ['staff_new_booking', 'New booking (team)', 'Hi {{staffName}}, new booking: {{customerName}} for {{services}} on {{date}} at {{time}} ({{branchName}}). Booking no: {{bookingNumber}}'],
   [
     'visit_thank_you',
     'Thank you after the visit',
@@ -125,7 +129,7 @@ export const DEFAULT_TEMPLATES: DefaultTemplate[] = [
     eventType,
     channel: 'email' as const,
     name,
-    subject: `${name} — {{salonName}}`,
+    subject: eventType === 'staff_new_booking' ? 'New booking — {{salonName}}' : `${name} — {{salonName}}`,
     body,
     isActive: active ?? true,
   })),

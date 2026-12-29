@@ -16,6 +16,8 @@ export const WHATSAPP_TEMPLATE_CATEGORY: Record<NotificationEventType, 'UTILITY'
   payment_receipt: 'UTILITY',
   outstanding_reminder: 'UTILITY',
   invoice_sent: 'UTILITY',
+  // A booking notice to the team member who will serve it.
+  staff_new_booking: 'UTILITY',
   visit_thank_you: 'MARKETING',
   offer: 'MARKETING',
   birthday: 'MARKETING',

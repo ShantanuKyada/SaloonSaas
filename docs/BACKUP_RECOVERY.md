@@ -19,7 +19,7 @@ cannot read, writes a `.sha256` next to it, optionally encrypts it with GPG, opt
 ```bash
 # direct (needs the PostgreSQL client tools)
 DATABASE_MIGRATION_URL=postgres://salon_owner:…@db-host:5432/salon \
-BACKUP_DIR=/var/backups/salonos BACKUP_GPG_RECIPIENT=backups@example.com \
+BACKUP_DIR=/var/backups/ams BACKUP_GPG_RECIPIENT=backups@example.com \
 BACKUP_UPLOAD_COMMAND="aws s3 cp --sse AES256" \
   deploy/scripts/backup.sh
 
@@ -30,7 +30,7 @@ BACKUP_MODE=docker deploy/scripts/backup.sh
 Schedule it (cron example, 02:15 every night; log to syslog):
 
 ```
-15 2 * * *  cd /opt/salonos && BACKUP_MODE=docker BACKUP_DIR=/var/backups/salonos deploy/scripts/backup.sh 2>&1 | logger -t salonos-backup
+15 2 * * *  cd /opt/ams && BACKUP_MODE=docker BACKUP_DIR=/var/backups/ams deploy/scripts/backup.sh 2>&1 | logger -t ams-backup
 ```
 
 Backups hold customer personal data and encrypted integration secrets. **Encrypt them and store the GPG private key and
@@ -45,7 +45,7 @@ Restores into a scratch database, verifies the checksum, prints counts, checks t
 of their ledger entries, and drops the scratch database. It never touches the live database.
 
 ```bash
-PGADMIN_URL=postgres://postgres:…@db-host:5432/postgres deploy/scripts/restore.sh /var/backups/salonos/salon_20260101T021500Z.dump
+PGADMIN_URL=postgres://postgres:…@db-host:5432/postgres deploy/scripts/restore.sh /var/backups/ams/salon_20260101T021500Z.dump
 # compose: BACKUP_MODE=docker deploy/scripts/restore.sh <dump>
 ```
 

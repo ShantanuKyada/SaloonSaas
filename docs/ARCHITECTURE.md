@@ -1,6 +1,6 @@
 # Architecture
 
-SalonOS is a multi-tenant SaaS platform for running salon businesses: scheduling, walk-ins, CRM, billing with a
+AMS by VSCodesLabs is a multi-tenant SaaS platform for running appointment businesses, salons first: scheduling, walk-ins, CRM, billing with a
 credit cycle, collections, offers/packages, notifications, attendance and analytics. This document describes how the
 system is put together and why. Assumptions and trade-offs that are not obvious from the code are recorded in
 [DECISIONS.md](DECISIONS.md); the data model is in [ERD.md](ERD.md).
@@ -102,14 +102,16 @@ logic; services never touch `req`/`res`.
   route that is not flagged `allowUnenrolled` (the account and security routes). One check in one place, so a new route
   cannot forget it. Secrets are AES-GCM encrypted; recovery codes are Argon2id hashes in `user_recovery_codes`
   (migration 0009). See SECURITY.md §2.
-* **Developer mode and screen releases.** The platform administrator is the developer. `getPrincipal(userId, actingOrgId)`
-  returns, for a platform administrator who names a salon in `X-Acting-Organization`, that salon's context with the owner's
-  permissions and the developer's own identity (so audit entries name them); `core/router.ts` then runs the request under
-  row-level security rather than the platform bypass. `screen_releases` (migration 0010, platform-wide, no tenant column)
-  holds the developer's live / in-development choice per screen; the catalogue of screens lives in
-  `packages/shared/src/screens.ts` and is shared by the menu, the route guard (`handle.screen`) and the API. The session
-  carries `developer`, `actingAs` and `developmentScreens`; the router refuses the endpoints of API-enforced screens that
-  are in development (cached for 5 s per process). See DEVELOPER_GUIDE.md.
+* **Support mode and screen releases.** The platform administrator is the developer. `POST
+  /platform/organizations/:id/support` issues a one-hour access token that carries the salon (`support: true`);
+  `authenticateBearer` turns it into that salon's context with the owner's permissions (minus features switched off for
+  the salon) and the administrator's own identity, so audit entries name them; `core/router.ts` then runs the request
+  under row-level security rather than the platform bypass. `screen_releases` (migration 0024, platform-wide, no tenant
+  column) holds the developer's live / in-development choice per screen. The list of screens is
+  `packages/shared/src/screens.ts`, shared with per-salon, per-role hiding; the release rules (default status, endpoints
+  that belong to one screen) are in `screen-releases.ts`. The menu and the page gate find a screen by its address. The
+  session carries `developer`, `support` and `developmentScreens`; the router refuses the endpoints of API-enforced
+  screens that are in development (cached for 5 s per process). See DEVELOPER_GUIDE.md.
 * **RBAC:** permissions are fine-grained keys (`appointments.create`, `billing.void`, …). Each organization gets its
   own editable copies of the system roles (Owner, Branch Manager, Receptionist, Staff) and can add custom roles.
   The Owner role is locked to all permissions. Platform Super Admin is a separate, organization-less user type.
@@ -210,6 +212,33 @@ worker ──► claim batch (FOR UPDATE SKIP LOCKED) ──► render template 
 * **Design system:** Tailwind v4 tokens with light and dark themes, Radix primitives for focus management, and a small set
   of shared components (`components/ui`). Contrast, labels and keyboard operation are verified by automated axe checks in the
   end-to-end suite (17 screens × 2 themes plus the main dialogs).
+* **Industry wording:** the words for clients, providers, services, resources and locations come from the business's
+  industry preset (`INDUSTRY_PRESETS` in `packages/shared/src/wording.ts`: salon, clinic, law firm, consultancy,
+  general) merged with the words the business changed itself (`organizations.wording`, only the overrides are stored),
+  read through `useWording()`. The menu, breadcrumbs, page titles and search use it. The Salon preset reproduces the
+  original wording exactly. The platform sets `organizations.industry` (and `preset_version`, so a later change to a
+  preset's defaults never surprises a business that set up on the old one).
+* **Starting setup per industry:** `INDUSTRY_SETUP` (`packages/shared/src/industry-setup.ts`) holds what a new business
+  starts with: features off, opening hours, slot step and buffer, starter service groups and skills, and suggested
+  custom fields. The platform's *Add a business* wizard (`features/platform/NewBusinessPage.tsx`) fills its steps from it
+  and sends the result in one `POST /platform/organizations`; `provisionOrganization` creates the business, its
+  locations, hours, settings, starter lists, fields and logo in one transaction, and uses `INDUSTRY_SETUP` for anything the
+  request leaves out. What is saved belongs to the business, so changing `INDUSTRY_SETUP` never touches an existing one.
+  The setup guide (`SetupGuidePage`) and its step names (`onboardingStepLabels()`) use the business's words.
+* **Business branding:** the session carries the brand colour, light/dark default, logo and favicon. `useBusinessLook()`
+  overrides the `--primary*` tokens at runtime from one colour (`brandPalettes()` in `packages/shared/src/theme.ts`
+  derives hover, soft and dark-theme shades and checks each for WCAG AA contrast; a colour white text cannot sit on is
+  refused when saved) and swaps the tab icon. Logo and favicon uploads (PNG, JPEG or WebP, ≤ 512 KB, checked by their
+  first bytes; never SVG) live in `organization_assets` and are served from `/api/v1/public/brand-assets/<org>/<kind>/<hash>`
+  with a one-year immutable cache: a new upload gets a new address.
+* **Custom fields:** a business defines its own fields on clients and appointments (`custom_fields`: entity, a key made
+  from the label and never changed, label, type, choices, required, position, active or archived). Answers are stored
+  on the row itself as `custom_values` jsonb keyed by field key. `checkCustomValues()` in
+  `packages/shared/src/custom-fields.ts` runs in the browser (to point at the box) and in the API on every write (to
+  decide): unknown keys and wrong types are refused with `customValues.<key>` field errors, answers to archived fields
+  are carried over unchanged, and a choice since removed from a list is accepted only while unchanged. The column is read
+  as text and parsed (`customValuesText()`), because the query builder's camelCase plugin would otherwise rename the
+  keys inside the JSON.
 
 ## 13. Scalability notes
 

@@ -5,7 +5,7 @@ import { env, isProduction, isTest } from '../config/env.js';
 export const logger = pino({
   // Tests are silent unless TEST_LOG=1 is set (handy when a test hits an unexpected 500).
   level: isTest && !process.env.TEST_LOG ? 'silent' : env.LOG_LEVEL,
-  base: { service: process.env.SERVICE_NAME ?? 'salonos-api' },
+  base: { service: process.env.SERVICE_NAME ?? 'ams-api' },
   timestamp: pino.stdTimeFunctions.isoTime,
   redact: {
     paths: [

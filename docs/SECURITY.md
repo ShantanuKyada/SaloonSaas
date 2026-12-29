@@ -63,9 +63,13 @@ public issue for a suspected vulnerability.
   in `localStorage`.
 * **Refresh tokens** are 256-bit random values stored hashed. They live in an `HttpOnly`, `SameSite=Strict` cookie
   scoped to `/api/v1/auth` (`Secure` in production). Each refresh **rotates** the token. Presenting an already-used
-  token revokes the whole token family and writes an `auth.refresh_reuse` audit entry (theft detection).
+  token revokes the whole token family and writes an `auth.refresh_reuse` audit entry (theft detection). Because tabs
+  share the cookie, the web app renews one tab at a time (a Web Lock around the refresh call), so tabs opened together
+  never present the same token twice; otherwise they would trip theft detection and sign the person out everywhere.
+  Covered by `auth.spec.ts` (two tabs opened at the same moment).
 * **CSRF.** The cookie-authenticated endpoints (`/auth/refresh`, `/auth/logout`) require the header
-  `X-Requested-With: salonos`, which a cross-site form or image cannot send. All other endpoints use the bearer
+  `X-Requested-With: ams`, which a cross-site form or image cannot send (`salonos`, the value from before the rename
+  to AMS, is still accepted for one release). All other endpoints use the bearer
   token, which browsers never attach automatically.
 * **Disabling a user** revokes every refresh token immediately and invalidates the cached principal, so the next
   request from an already-issued access token is refused. Role or permission changes take effect on the next request.
@@ -85,17 +89,19 @@ public issue for a suspected vulnerability.
   "own appointments" are restricted to appointments they perform.
 * **Platform administrators are the developers.** On their own they have no salon and cannot reach tenant routes; they
   manage salons and screen releases through `/platform`. To test and support the product, a platform administrator can
-  **open a salon** (`POST /platform/organizations/:id/open`, then `X-Acting-Organization: <salon id>` on each request).
-  Inside it they hold the owner's permissions and see the salon's data. This is a deliberate widening of what the
-  platform account can do, so it is fenced:
-  * the header is honoured **only** for a platform administrator, only for a salon that exists, and is ignored for
-    everyone else (`getPrincipal` in `core/auth-context.ts`; tested in `developer-mode.test.ts`);
+  **open a salon in support mode** (`POST /platform/organizations/:id/support`, which returns a separate access token for
+  that salon). Inside it they hold the owner's permissions and see the salon's data. This is a deliberate widening of
+  what the platform account can do, so it is fenced:
+  * the support token is signed by the server, names one salon, is issued **only** to a platform administrator and only
+    for a salon that is not archived, and expires after an hour (`issueSupportToken`, `getSupportPrincipal` in
+    `core/auth-context.ts`; tested in `platform-controls.test.ts`);
   * inside a salon the request runs under **row-level security exactly like the owner** (the platform bypass is switched
-    off), so a developer in one salon cannot reach another;
-  * the actor in every audit entry and every `created_by` column is the developer, never the owner, and opening a salon
-    writes `platform.developer_opened_salon`; every screen release writes `platform.screen_release_changed`;
+    off), so an administrator in one salon cannot reach another, and features switched off for the salon stay off;
+  * the actor in every audit entry and every `created_by` column is the administrator, never the owner; opening a salon
+    writes `platform.support_opened`, every change is marked "(platform support)", and every screen release writes
+    `platform.screen_release_changed`;
   * platform administrators must use two-step sign-in in production (section 2), and the browser shows a persistent
-    "Developer mode" notice with a *Leave* button; the choice lives in `sessionStorage`, so closing the tab ends it.
+    *Support mode* banner with *Back to platform*; the support session lives in `sessionStorage`, so closing the tab ends it.
   Keep the number of platform administrators small and test in a demo salon rather than a customer's live one.
 * **Screen releases.** A screen the developer has not released is hidden from everyone but developers, and for screens
   whose endpoints nothing else uses the API refuses them as well (`403 SCREEN_NOT_RELEASED`, enforced once in the router;

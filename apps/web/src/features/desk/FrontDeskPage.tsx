@@ -10,8 +10,9 @@ import { AppointmentDrawer } from '@/features/appointments/AppointmentDrawer';
 import { nextActions, useAppointmentActions } from '@/features/appointments/actions';
 import { SalonNowTiles, StaffNowList } from '@/features/dashboards/LiveStatus';
 import { useQuickActions } from '@/features/quick/QuickActions';
+import { TeamRequests } from './TeamRequests';
 import { api } from '@/lib/api';
-import { useCan, useUser } from '@/lib/auth';
+import { useCan, useScreen, useFeature, useUser } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtTime, greeting, todayIn } from '@/lib/format';
 import { useNow } from '@/lib/hooks';
@@ -22,6 +23,8 @@ type Live = SalonNow & { branchId: string; branchName: string };
 export function Component() {
   const user = useUser();
   const can = useCan();
+  const shown = useScreen();
+  const walkInBoard = useFeature()('walk_ins');
   const quick = useQuickActions();
   const { branchId, branch, timezone } = useBranch();
   const actions = useAppointmentActions(timezone);
@@ -33,19 +36,24 @@ export function Component() {
   const todayList = useQuery({ queryKey: ['appointments', 'desk', branchId, today], queryFn: () => api.list<AppointmentDto>('/appointments', { branchId, from: today, to: today, pageSize: 100, sortDir: 'asc' }), refetchInterval: 20_000, enabled: !!branchId });
 
   const all = todayList.data?.rows ?? [];
-  const waiting = all.filter((a) => a.status === 'waiting');
+  // The same queue as the walk-in board (and the "Waiting" figure): anyone still waiting from an earlier day first,
+  // then today's in queue order.
+  const board = useQuery({ queryKey: ['walkins', branchId], queryFn: () => api.get<AppointmentDto[]>('/walkins', { branchId }), refetchInterval: 20_000, enabled: !!branchId });
+  const waiting = (board.data ?? []).filter((a) => a.walkInStage === 'waiting');
+  const WAITING_SHOWN = 6;
   const active = all.filter((a) => ['scheduled', 'confirmed', 'checked_in', 'in_service'].includes(a.status)).sort((a, b) => (a.startAt ?? '').localeCompare(b.startAt ?? ''));
   const toBill = all.filter((a) => a.status === 'completed' && !a.invoiceId);
 
   const quickTiles: Array<{ label: string; icon: React.ReactNode; run: () => void; show: boolean; hotkey: string; tone: string }> = [
     { label: 'New appointment', icon: <CalendarPlus className="size-6" />, run: () => quick.newAppointment(), show: can('appointments.create'), hotkey: 'N', tone: 'bg-primary text-primary-fg' },
-    { label: 'Walk-in', icon: <DoorOpen className="size-6" />, run: () => quick.walkIn(), show: can('walkins.manage'), hotkey: 'W', tone: 'bg-surface text-fg border border-line' },
+    { label: 'Walk-in', icon: <DoorOpen className="size-6" />, run: () => quick.walkIn(), show: (can('walkins.manage') && shown('walk_ins')), hotkey: 'W', tone: 'bg-surface text-fg border border-line' },
     { label: 'New customer', icon: <UserPlus className="size-6" />, run: () => quick.newCustomer(), show: can('customers.create'), hotkey: '', tone: 'bg-surface text-fg border border-line' },
   ];
 
   return (
     <div className="space-y-5">
       <PageHeader title={`${greeting(timezone)}, ${user.fullName.split(' ')[0]}`} description={`${branch.name} · ${new Date(now).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: timezone })}`} />
+      <TeamRequests />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {quickTiles.filter((t) => t.show).map((t) => (
@@ -54,8 +62,8 @@ export function Component() {
             <span className="flex w-full items-center justify-between text-sm font-semibold">{t.label}{t.hotkey && <kbd className="hidden rounded border border-current/30 px-1.5 text-[10px] opacity-70 lg:block">{t.hotkey}</kbd>}</span>
           </button>
         ))}
-        {can('billing.create') && <QuickLink to="/billing/new" icon={<Receipt className="size-6" />} label="Create bill" hotkey="B" />}
-        {can('payments.collect') && <QuickLink to="/billing/collect" icon={<Wallet className="size-6" />} label="Collect payment" hotkey="P" />}
+        {(can('billing.create') && shown('new_bill')) && <QuickLink to="/billing/new" icon={<Receipt className="size-6" />} label="Create bill" hotkey="B" />}
+        {(can('payments.collect') && shown('collect_payment')) && <QuickLink to="/billing/collect" icon={<Wallet className="size-6" />} label="Collect payment" hotkey="P" />}
         {can('appointments.view') && <QuickLink to="/appointments/calendar" icon={<CalendarDays className="size-6" />} label="Today’s schedule" />}
         <button type="button" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))} className="col-span-2 flex min-h-24 items-center gap-3 rounded-xl border border-dashed border-line-strong bg-surface-2 p-4 text-left text-muted md:col-span-3 xl:col-span-2">
           <Search className="size-6" aria-hidden />
@@ -68,7 +76,7 @@ export function Component() {
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <div className="space-y-5">
-          {toBill.length > 0 && can('billing.create') && (
+          {toBill.length > 0 && (can('billing.create') && shown('new_bill')) && (
             <Card className="border-warning/40 bg-warning-soft/40">
               <CardHeader title={`${toBill.length} finished ${toBill.length === 1 ? 'service' : 'services'} waiting to be billed`} description="One tap to create the bill with the services already filled in." />
               <ul className="divide-y divide-line">
@@ -119,15 +127,16 @@ export function Component() {
 
           {waiting.length > 0 && (
             <Card padded={false}>
-              <div className="p-4 pb-0"><CardHeader title={`Waiting (${waiting.length})`} actions={<Link to="/walk-ins" className="text-sm font-medium text-primary hover:underline">Walk-in board</Link>} /></div>
+              <div className="p-4 pb-0"><CardHeader title={`Waiting (${waiting.length})`} actions={walkInBoard && <Link to="/walk-ins" className="text-sm font-medium text-primary hover:underline">Walk-in board</Link>} /></div>
               <ul className="divide-y divide-line">
-                {waiting.map((a) => (
+                {waiting.slice(0, WAITING_SHOWN).map((a) => (
                   <li key={a.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0"><p className="truncate font-medium"><span className="mr-1.5 text-muted">#{a.queueNumber}</span>{a.customer.fullName}</p><p className="truncate text-sm text-muted">{a.items.map((i) => i.serviceName).join(', ')}</p></div>
+                    <div className="min-w-0"><p className="truncate font-medium"><span className="mr-1.5 text-muted">#{a.queueNumber}</span>{a.customer.fullName}</p><p className="truncate text-sm text-muted">{a.items.map((i) => i.serviceName).join(', ')}{a.arrivedAt ? ` · waiting ${waitedFor(a.arrivedAt)}` : ''}</p></div>
                     <Button size="sm" onClick={() => setOpenId(a.id)}>Open</Button>
                   </li>
                 ))}
               </ul>
+              {walkInBoard && waiting.length > WAITING_SHOWN && <p className="border-t border-line px-4 py-3 text-sm"><Link to="/walk-ins" className="font-medium text-primary hover:underline">{waiting.length - WAITING_SHOWN} more on the walk-in board</Link></p>}
             </Card>
           )}
         </div>
@@ -147,4 +156,10 @@ function QuickLink({ to, icon, label, hotkey }: { to: string; icon: React.ReactN
       <span className="flex w-full items-center justify-between text-sm font-semibold text-fg">{label}{hotkey && <kbd className="hidden rounded border border-line px-1.5 text-[10px] text-muted lg:block">{hotkey}</kbd>}</span>
     </Link>
   );
+}
+
+/** "4 min", "1 h 10 min": how long someone has been waiting. */
+function waitedFor(since: string): string {
+  const minutes = Math.max(Math.floor((Date.now() - new Date(since).getTime()) / 60_000), 0);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`;
 }

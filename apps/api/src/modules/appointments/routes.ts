@@ -8,20 +8,26 @@ import {
   createWalkInSchema,
   moveAppointmentSchema,
   updateAppointmentSchema,
+  repeatAppointmentSchema,
+  cancelFollowingSchema,
   zDate,
   type AppointmentDto,
   type CalendarData,
   type CalendarResource,
 } from '@salon/shared';
 import { z } from 'zod';
-import { assertBranchAccess, branchFilter, isOwnScopeOnly, nonEmpty, requireOrgId, type AuthContext } from '../../core/auth-context.js';
+import { audit } from '../../core/audit.js';
+import { assertBranchAccess, branchFilter, isOwnScopeOnly, nonEmpty, requireFeature, requireOrgId, type AuthContext } from '../../core/auth-context.js';
 import { AppError, notFound } from '../../core/errors.js';
 import { createRouter, paged } from '../../core/router.js';
 import { eachDate, isoWeekday, localRangeToUtc, todayIn } from '../../core/time.js';
 import { loadBranch, loadSettings } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
+import { phoneDigits } from '../customers/service.js';
+import { createCustomerLink } from '../customer-portal/links.js';
 import { loadAppointmentDtos, visibleToOwnScope } from './dto.js';
 import { sendAppointmentMessageNow } from './messages.js';
+import { cancelFollowing, repeatAppointment } from './series.js';
 import { assignWalkIn, changeStatus, createAppointment, createWalkIn, moveAppointment, updateAppointment } from './service.js';
 
 const r = createRouter('/appointments', 'Appointments');
@@ -65,13 +71,13 @@ r.get('/', { summary: 'Appointment list with filters (server-side pagination)', 
     }
     if (query.search) {
       const like = `%${query.search}%`;
-      const digits = query.search.replace(/\D/g, '');
+      const digits = phoneDigits(query.search);
       base = base.where((eb) =>
         eb.or([
           eb('a.bookingNumber', 'ilike', like),
           eb('c.fullName', 'ilike', like),
           eb('c.customerCode', 'ilike', like),
-          ...(digits.length >= 3 ? [eb('c.mobile', 'like', `%${digits}%`)] : []),
+          ...(digits ? [eb('c.mobile', 'like', `%${digits}%`)] : []),
         ]),
       );
     }
@@ -188,6 +194,33 @@ r.get('/calendar', { summary: 'Calendar data: staff columns, working hours, leav
 
 r.get('/:id', { summary: 'Appointment details', permissions: [...VIEW] }, async ({ tx, auth, params }) => tx((t) => oneDto(t, auth, params.id!)));
 
+// For salons without a message channel (or a customer who lost the message): a fresh private link the front desk can send
+// by hand. It opens this booking and, with self-service on, the customer's other visits.
+r.post('/:id/customer-link', { summary: "Make a private link to this booking for the customer", permissions: ['appointments.create'], status: 200 }, async ({ tx, auth, params }) =>
+  tx(async (t) => {
+    const dto = await oneDto(t, auth, params.id!);
+    if (dto.status === 'waiting') throw new AppError(409, 'CONFLICT', 'Walk-ins in the queue do not have a booking link.');
+    const url = await createCustomerLink(t, requireOrgId(auth), dto.id, dto.customer.id);
+    await audit(t, auth, { action: 'appointment.customer_link', entityType: 'appointment', entityId: dto.id, branchId: dto.branchId, summary: `Made a private booking link for ${dto.customer.fullName} (${dto.bookingNumber})` });
+    return { url };
+  }),
+);
+
+r.post('/:id/repeat', { summary: 'Repeat a booking every few weeks (same services and time; same person when free)', permissions: ['appointments.create'], body: repeatAppointmentSchema, status: 200 }, async ({ tx, auth, params, body }) =>
+  tx(async (t) => {
+    requireFeature(auth, 'recurring', 'Repeating appointments');
+    await oneDto(t, auth, params.id!);
+    return repeatAppointment(t, auth, requireOrgId(auth), params.id!, { ...body, via: 'desk' });
+  }),
+);
+
+r.post('/:id/cancel-following', { summary: 'Cancel this visit and the later ones of its series', permissions: ['appointments.cancel'], body: cancelFollowingSchema, status: 200 }, async ({ tx, auth, params, body }) =>
+  tx(async (t) => {
+    await oneDto(t, auth, params.id!);
+    return { cancelled: await cancelFollowing(t, auth, requireOrgId(auth), params.id!, body.reason || 'Repeating visits stopped', body.notifyCustomer) };
+  }),
+);
+
 r.get('/:id/events', { summary: 'Appointment timeline (created, moved, status changes)', permissions: [...VIEW] }, async ({ tx, auth, params }) =>
   tx(async (t) => {
     await oneDto(t, auth, params.id!);
@@ -265,6 +298,8 @@ walkins.get('/', { summary: 'Walk-in board for a branch and day', permissions: [
           .where('source', '=', 'walk_in')
           .where('localDate', '<', date)
           .where('status', 'in', ['waiting', 'checked_in', 'in_service'])
+          .orderBy('localDate')
+          .orderBy('queueNumber')
           .execute();
     return loadAppointmentDtos(t, auth, orgId, [...stale, ...rows].map((x) => x.id), await loadSettings(t, orgId));
   });

@@ -1,24 +1,34 @@
 import { NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CHANNELS, NOTIFICATION_CHANNEL_LABELS, PAYMENT_METHOD_LABELS, type Customer360, type NotificationCategory, type NotificationChannel } from '@salon/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Mail, MessageCircle, Pencil, Phone, Receipt, Wallet } from 'lucide-react';
+import { Archive, ArchiveRestore, CalendarPlus, Mail, MessageCircle, Pencil, Phone, Receipt, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { toastError } from '@/app/providers';
 import { Money, PaymentBadge, StatusBadge, useMoney } from '@/components/common/badges';
 import { useCustomer360 } from '@/components/common/CustomerPicker';
+import { CustomAnswerList, useCustomFields } from '@/components/common/CustomFields';
+import { MemberCard } from '@/components/common/MemberCard';
 import { Button } from '@/components/ui/button';
 import { Avatar, Badge, Card, CardHeader, EmptyState, ErrorState, InlineNotice, PageHeader, Skeleton, StatCard, TabPanel, Tabs } from '@/components/ui/display';
 import { Switch } from '@/components/ui/form';
+import { useConfirm } from '@/components/ui/overlay';
 import { DataTable } from '@/components/ui/table';
 import { api } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useFeature } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime, fmtDay, relativeDays } from '@/lib/format';
 import { useQuickActions } from '@/features/quick/QuickActions';
+import { qk, useCustomerMembership } from '@/lib/queries';
 import CustomerFormModal from './CustomerFormModal';
 
 const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** A customer quick-added at the desk (name and mobile only), whose other details are still to be filled in. */
+function onlyBasics(c: Customer360['customer']): boolean {
+  if (c.contactMasked) return false; // email and WhatsApp are hidden for this role, so we cannot tell
+  return c.gender === 'unspecified' && ![c.email, c.whatsappNumber, c.dateOfBirth, c.anniversaryDate, c.address, c.city, c.notes, c.preferredStaffId, Object.keys(c.customValues ?? {}).length > 0].some(Boolean);
+}
 
 export function Component() {
   const { id } = useParams();
@@ -30,6 +40,9 @@ export function Component() {
   const { timezone } = useBranch();
   const [tab, setTab] = useState('overview');
   const [editing, setEditing] = useState(false);
+  const membership = useCustomerMembership(id, useFeature()('memberships') && can(['billing.view', 'billing.create', 'ledger.view']));
+  // Archived fields too: answers given before a field was archived are still shown.
+  const customFields = useCustomFields('client', { includeArchived: true });
 
   if (q.isLoading) return <div role="status" aria-label="Loading customer" className="space-y-4"><Skeleton className="h-20" /><div className="grid gap-3 md:grid-cols-4"><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></div></div>;
   if (q.isError || !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
@@ -59,6 +72,7 @@ export function Component() {
             {can('billing.create') && <Button variant="outline" icon={<Receipt className="size-4" />} onClick={() => navigate(`/billing/new?customerId=${customer.id}`)}>Create bill</Button>}
             {can('payments.collect') && account.outstanding > 0 && <Button variant="outline" icon={<Wallet className="size-4" />} onClick={() => navigate(`/billing/collect?customerId=${customer.id}`)}>Collect payment</Button>}
             {can('customers.update') && <Button variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Edit</Button>}
+            {can('customers.archive') && <ArchiveButton id={customer.id} name={customer.fullName} archived={customer.status === 'archived'} />}
           </>
         }
       />
@@ -69,6 +83,14 @@ export function Component() {
         <Badge tone={customer.marketingConsent ? 'success' : 'neutral'}>{customer.marketingConsent ? 'OK to send offers' : 'No offers (no consent)'}</Badge>
         {customer.contactMasked && <Badge tone="warning">Contact details hidden for your role</Badge>}
       </div>
+
+      {membership.data && <MemberCard membership={membership.data} />}
+
+      {can('customers.update') && onlyBasics(customer) && (
+        <InlineNotice tone="info" title="Only a name and mobile number so far" action={<Button size="sm" variant="outline" icon={<Pencil className="size-4" />} onClick={() => setEditing(true)}>Add details</Button>}>
+          Add their gender, email, birthday and preferences when there is a moment.
+        </InlineNotice>
+      )}
 
       {account.outstanding > 0 && (
         <InlineNotice tone="warning" title={<span><Money value={account.outstanding} /> pending</span>} action={can('payments.collect') ? <Link to={`/billing/collect?customerId=${customer.id}`} className="text-sm font-semibold underline">Collect payment</Link> : undefined}>
@@ -126,6 +148,7 @@ export function Component() {
               {customer.referredBy && <Row label="Referred by" value={customer.referredBy.fullName} />}
               {stats.cancelledCount + stats.noShowCount > 0 && <Row label="Cancelled / no-shows" value={`${stats.cancelledCount} / ${stats.noShowCount}`} />}
             </dl>
+            <CustomAnswerList fields={customFields.data ?? []} values={customer.customValues} timezone={timezone} className="mt-3 border-t border-line pt-3" />
             {customer.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm">{customer.notes}</p>}
           </Card>
         </TabPanel>
@@ -189,8 +212,8 @@ export function Component() {
               <ul className="space-y-4">
                 {c.packages.map((p) => (
                   <li key={p.id}>
-                    <div className="flex items-center justify-between"><p className="font-medium">{p.packageName}</p><Badge tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status}</Badge></div>
-                    <p className="text-xs text-muted">Bought {fmtDay(p.purchasedAt, timezone, true)} · expires {fmtDay(p.expiresAt, timezone, true)}</p>
+                    <div className="flex items-center justify-between gap-2"><p className="font-medium">{p.packageName}{p.kind === 'membership' && <span className="font-normal text-muted"> · membership</span>}</p><Badge tone={p.status === 'active' ? 'success' : 'neutral'}>{p.status}</Badge></div>
+                    <p className="text-xs text-muted">Bought {fmtDay(p.purchasedAt, timezone, true)}{Date.parse(p.startsAt) > Date.parse(p.purchasedAt) + 60_000 ? ` · starts ${fmtDay(p.startsAt, timezone, true)}` : ''} · {Date.parse(p.expiresAt) < Date.now() ? 'ended' : 'ends'} {fmtDay(p.expiresAt, timezone, true)}</p>
                     <ul className="mt-1.5 space-y-0.5 text-sm">{p.items.map((i) => <li key={i.id} className="flex justify-between"><span>{i.serviceName}</span><span className={i.remaining === 0 ? 'text-faint' : 'font-medium'}>{i.remaining} of {i.quantityTotal} left</span></li>)}</ul>
                   </li>
                 ))}
@@ -266,5 +289,31 @@ function Preferences({ customer360: c, editable }: { customer360: Customer360; e
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><MessageCircle className="size-3.5" aria-hidden />Opt-outs are always respected, including for messages already waiting to be sent.</p>
     </Card>
+  );
+}
+
+/** Managers can archive a customer (hidden from lists and search; history kept) and bring them back. */
+function ArchiveButton({ id, name, archived }: { id: string; name: string; archived: boolean }) {
+  const confirm = useConfirm();
+  const client = useQueryClient();
+  const done = (message: string) => {
+    toast.success(message);
+    void client.invalidateQueries({ queryKey: qk.customer360(id) });
+    void client.invalidateQueries({ queryKey: ['customers'] });
+  };
+  const archive = useMutation({ mutationFn: () => api.delete(`/customers/${id}`), onSuccess: () => done(`${name} archived`), onError: (e) => toastError(e) });
+  const restore = useMutation({ mutationFn: () => api.post(`/customers/${id}/restore`), onSuccess: () => done(`${name} is back`), onError: (e) => toastError(e) });
+  if (archived) return <Button variant="outline" icon={<ArchiveRestore className="size-4" />} loading={restore.isPending} onClick={() => restore.mutate()}>Restore</Button>;
+  return (
+    <Button
+      variant="ghost"
+      icon={<Archive className="size-4" />}
+      loading={archive.isPending}
+      onClick={async () => {
+        if (await confirm({ title: `Archive ${name}?`, body: 'They will no longer show in customer lists, search or booking. Their visits, bills and payments are kept, and you can bring them back from Customers → Archived.', confirmLabel: 'Archive customer', cancelLabel: 'Keep customer', tone: 'danger' })) archive.mutate();
+      }}
+    >
+      Archive
+    </Button>
   );
 }

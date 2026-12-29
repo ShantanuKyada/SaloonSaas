@@ -9,10 +9,10 @@ export const USERS = {
   rajkotReception: 'reception.rajkot@glow.test',
   ahmedabadReception: 'reception.ahmedabad@glow.test',
   stylist: 'rahul@glow.test',
-  platform: 'admin@salonos.test',
+  platform: 'admin@ams.test',
 } as const;
 
-const CSRF = { 'X-Requested-With': 'salonos' };
+const CSRF = { 'X-Requested-With': 'ams' };
 
 /** Signs in through the API so the browser context holds the refresh cookie; the app then opens already signed in. */
 export async function signInAs(page: Page, email: string, path = '/'): Promise<void> {
@@ -172,7 +172,7 @@ export interface Salon {
  * A brand-new salon with its own owner (password SALON_PASSWORD), created by the platform administrator. Tests of
  * sign-in policy use one so they never change the demo salon the other tests share.
  */
-export async function provisionSalon(request: APIRequestContext): Promise<Salon> {
+export async function provisionSalon(request: APIRequestContext, opts: { industry?: string } = {}): Promise<Salon> {
   const platform = await apiAs(request, USERS.platform);
   const code = `e2e-${Math.random().toString(36).slice(2, 8)}`;
   const ownerEmail = `owner-${code}@e2e.test`;
@@ -180,7 +180,9 @@ export async function provisionSalon(request: APIRequestContext): Promise<Salon>
   const created = await platform.post<{ organizationId: string; branchId: string }>('/platform/organizations', {
     name,
     code,
-    owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD },
+    ...(opts.industry ? { industry: opts.industry } : {}),
+    // A known password the tests sign in with, not a temporary one.
+    owner: { fullName: 'E2E Owner', email: ownerEmail, password: SALON_PASSWORD, mustChangePassword: false },
     firstBranch: { name: 'E2E Branch', code: 'E2E', city: 'Rajkot' },
   });
   return {
@@ -229,12 +231,14 @@ export async function retireStaff(api: Api, id: string): Promise<void> {
   });
 }
 
-/** Signs in as the developer (platform administrator) and opens a salon to work inside it, landing on that salon's home screen. */
-export async function openSalonAsDeveloper(page: Page, salonName: string): Promise<void> {
-  await signInAs(page, USERS.platform, '/platform');
-  await page.getByRole('tab', { name: 'Salons' }).click();
-  await expect(page.getByRole('heading', { name: 'Platform' })).toBeVisible();
-  await page.getByRole('searchbox', { name: 'Search salons' }).fill(salonName);
-  await page.getByRole('button', { name: `Open ${salonName} as a developer` }).click();
-  await expect(page.getByText(`Developer mode: you are working inside ${salonName}`)).toBeVisible();
+/**
+ * Signs in as the developer (the platform administrator) and opens a salon in support mode, landing on that salon's home
+ * screen. Developers see screens still in development there too.
+ */
+export async function openSalonInSupportMode(page: Page, salon: { code: string; name: string }): Promise<void> {
+  await signInAs(page, USERS.platform, '/platform/salons');
+  await page.getByRole('searchbox').fill(salon.code);
+  await page.getByRole('table').getByText(salon.name, { exact: true }).click();
+  await page.getByRole('button', { name: 'Open salon (support mode)' }).click();
+  await expect(page.getByText(`Support mode: ${salon.name}.`)).toBeVisible();
 }

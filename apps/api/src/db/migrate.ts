@@ -22,7 +22,7 @@ function quoteIdent(name: string): string {
 }
 
 export async function runMigrations({ connectionString, appRole, log = console.log }: MigrateOptions): Promise<string[]> {
-  const client = new pg.Client({ connectionString, application_name: 'salonos-migrate' });
+  const client = new pg.Client({ connectionString, application_name: 'ams-migrate' });
   await client.connect();
   const applied: string[] = [];
   try {

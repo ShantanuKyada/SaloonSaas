@@ -109,15 +109,15 @@ const at = (day: DateTime, time: string) => DateTime.fromISO(`${day.toISODate()}
 
 log('Creating platform administrator');
 await withSystem(async (tx) => {
-  await tx.insertInto('users').values({ email: 'admin@salonos.test', fullName: 'VSCodesLabs', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
+  await tx.insertInto('users').values({ email: 'admin@ams.test', fullName: 'VSCodesLabs', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
 });
-const platformToken = await login('admin@salonos.test');
+const platformToken = await login('admin@ams.test');
 
 log('Onboarding Glow Salon Group');
 setClock(today.minus({ days: HISTORY_DAYS + 40 }).set({ hour: 10 }));
 const t0Setup = realNow();
 must(
-  await client(platformToken).post('/platform/organizations').send({ name: 'Glow Salon Group', code: 'glow', legalName: 'Glow Salon Group Pvt Ltd', contactPerson: 'Hitesh Shah', email: 'hello@glowsalon.test', phone: '9898100000', taxId: '24ABCDE1234F1Z5', subscriptionPlan: 'growth', owner: { fullName: 'Hitesh Shah', email: 'owner@glow.test', phone: '9898100000', password: DEMO_PASSWORD }, firstBranch: { name: BRANCHES[0].name, code: BRANCHES[0].code, city: BRANCHES[0].city } }),
+  await client(platformToken).post('/platform/organizations').send({ name: 'Glow Salon Group', code: 'glow', legalName: 'Glow Salon Group Pvt Ltd', contactPerson: 'Hitesh Shah', email: 'hello@glowsalon.test', phone: '9898100000', taxId: '24ABCDE1234F1Z5', subscriptionPlan: 'paid', paidUntil: new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10), owner: { fullName: 'Hitesh Shah', email: 'owner@glow.test', phone: '9898100000', password: DEMO_PASSWORD, mustChangePassword: false }, firstBranch: { name: BRANCHES[0].name, code: BRANCHES[0].code, city: BRANCHES[0].city } }),
   'create organization',
 );
 const ownerToken = await login('owner@glow.test');
@@ -403,6 +403,18 @@ for (let i = 0; i < punches.length; i += 400) {
 }
 log(`  ${punches.length} punches recorded`);
 
+log('Chairs and stations');
+// Set after the history above, and roomy for the demo team, so they show the screen without refusing demo bookings.
+const hairServices = SERVICES.filter((s) => s.category === 'Hair').map((s) => serviceId.get(s.code)!);
+must(await owner.post('/resources').send({ name: 'Hair chair', quantities: [{ branchId: branchId.RJT, quantity: 4 }, { branchId: branchId.AMD, quantity: 3 }], serviceIds: hairServices }), 'hair chairs');
+must(await owner.post('/resources').send({ name: 'Facial bed', quantities: [{ branchId: branchId.RJT, quantity: 2 }, { branchId: branchId.AMD, quantity: 2 }], serviceIds: ['FACE', 'CLNP', 'DTAN'].map((c) => serviceId.get(c)!) }), 'facial beds');
+
+log('Memberships');
+// Gold: a year, 10% off services, 2 free hair spas, a free facial after ₹10,000 spent. One regular joined today.
+const goldPlan = must(await owner.post('/memberships/plans').send({ code: 'GOLD', name: 'Gold', description: 'For regulars: a year of member prices and treats', price: 500000, months: 12, discountBp: 1000, items: [{ serviceId: serviceId.get('HSPA'), quantity: 2 }], rewards: [{ spendThreshold: 1000000, serviceId: serviceId.get('FACE'), quantity: 1 }] }), 'membership plan');
+must(await owner.post('/memberships/plans').send({ code: 'SILVER', name: 'Silver', price: 150000, months: 6, discountBp: 500, rewards: [{ spendThreshold: 500000, serviceId: serviceId.get('HEADM'), quantity: 1 }] }), 'membership plan silver');
+must(await client(tokens.RJT.reception).post('/billing/invoices').send({ branchId: branchId.RJT, customerId: customers[5]!.id, lines: [{ type: 'package_sale', key: 'm', packageId: goldPlan.body.data.id }], payments: [{ method: 'card', amount: 500000 }] }), 'membership sale');
+
 log('Refreshing customer statistics');
 const org = await withSystem((tx) => tx.selectFrom('organizations').select('id').where('code', '=', 'glow').executeTakeFirstOrThrow());
 for (const c of customers) await withSystem((tx) => refreshCustomerStats(tx, org.id, c.id));
@@ -413,7 +425,7 @@ console.log(`
 Seed complete — Glow Salon Group
   Password for every demo login: ${DEMO_PASSWORD}
 
-  Platform admin   admin@salonos.test
+  Platform admin   admin@ams.test
   Owner            owner@glow.test
   Managers         manager.rajkot@glow.test · manager.ahmedabad@glow.test
   Receptionists    reception.rajkot@glow.test · reception.ahmedabad@glow.test

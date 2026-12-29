@@ -23,6 +23,23 @@ export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AppointmentChangeRequests {
+  appointmentId: string;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  currentStartAt: Timestamp;
+  decidedAt: Timestamp | null;
+  decidedBy: string | null;
+  decisionNote: string | null;
+  id: Generated<string>;
+  organizationId: string;
+  proposedStartAt: Timestamp;
+  reason: string | null;
+  requestedBy: string;
+  staffId: string;
+  status: Generated<string>;
+}
+
 export interface AppointmentEvents {
   actorUserId: string | null;
   appointmentId: string;
@@ -41,6 +58,7 @@ export interface AppointmentItems {
   blocksSchedule: Generated<boolean>;
   branchId: string;
   bufferMinutes: Generated<number>;
+  buyPackageId: string | null;
   createdAt: Generated<Timestamp>;
   customerPackageItemId: string | null;
   durationMinutes: number;
@@ -68,6 +86,7 @@ export interface Appointments {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
   customerId: string;
+  customValues: Generated<Json>;
   endAt: Timestamp | null;
   estimatedAmount: Generated<Int8>;
   id: Generated<string>;
@@ -81,6 +100,7 @@ export interface Appointments {
   organizationId: string;
   queueNumber: number | null;
   rescheduleCount: Generated<number>;
+  seriesId: string | null;
   serviceStartedAt: Timestamp | null;
   source: string;
   startAt: Timestamp | null;
@@ -89,6 +109,18 @@ export interface Appointments {
   updatedAt: Generated<Timestamp>;
   updatedBy: string | null;
   version: Generated<number>;
+}
+
+export interface AppointmentSeries {
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  createdBy: string | null;
+  createdVia: string;
+  customerId: string;
+  everyWeeks: number;
+  id: Generated<string>;
+  occurrences: number;
+  organizationId: string;
 }
 
 export interface AttendanceDays {
@@ -171,6 +203,14 @@ export interface BranchHours {
   weekday: number;
 }
 
+export interface BranchResources {
+  branchId: string;
+  organizationId: string;
+  quantity: number;
+  resourceTypeId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface Campaigns {
   body: string;
   channel: string;
@@ -209,6 +249,17 @@ export interface CustomerAccounts {
   totalDebits: Generated<Int8>;
 }
 
+export interface CustomerLinks {
+  appointmentId: string;
+  createdAt: Generated<Timestamp>;
+  customerId: string;
+  expiresAt: Generated<Timestamp>;
+  id: Generated<string>;
+  lastUsedAt: Timestamp | null;
+  organizationId: string;
+  tokenHash: string;
+}
+
 export interface CustomerNotificationPreferences {
   category: string;
   channel: string;
@@ -239,6 +290,7 @@ export interface CustomerPackages {
   packageId: string;
   pricePaid: Int8;
   purchasedAt: Generated<Timestamp>;
+  startsAt: Timestamp | null;
   status: Generated<string>;
   updatedAt: Generated<Timestamp>;
 }
@@ -251,6 +303,7 @@ export interface Customers {
   createdBy: string | null;
   creditLimit: Int8 | null;
   customerCode: string;
+  customValues: Generated<Json>;
   dateOfBirth: string | null;
   email: string | null;
   fullName: string;
@@ -286,6 +339,21 @@ export interface CustomerStats {
   organizationId: string;
   updatedAt: Generated<Timestamp>;
   visitCount: Generated<number>;
+}
+
+export interface CustomFields {
+  createdAt: Generated<Timestamp>;
+  entity: string;
+  id: Generated<string>;
+  key: string;
+  label: string;
+  options: Generated<string[]>;
+  organizationId: string;
+  position: Generated<number>;
+  required: Generated<boolean>;
+  status: Generated<string>;
+  type: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface DocumentSequences {
@@ -424,6 +492,27 @@ export interface LedgerEntries {
   sourceType: string;
 }
 
+export interface MembershipRewardGrants {
+  customerPackageId: string;
+  customerPackageItemId: string;
+  grantedAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  quantity: number;
+  rewardId: string | null;
+  spendThreshold: Int8;
+}
+
+export interface MembershipRewards {
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  packageId: string;
+  quantity: number;
+  serviceId: string;
+  spendThreshold: Int8;
+}
+
 export interface Notifications {
   attempts: Generated<number>;
   body: string;
@@ -452,6 +541,7 @@ export interface Notifications {
   sentAt: Timestamp | null;
   sourceId: string | null;
   sourceType: string | null;
+  staffId: string | null;
   status: Generated<string>;
   statusReason: string | null;
   subject: string | null;
@@ -490,6 +580,12 @@ export interface OfferCustomers {
   customerId: string;
   offerId: string;
   organizationId: string;
+}
+
+export interface OfferMembershipPlans {
+  offerId: string;
+  organizationId: string;
+  packageId: string;
 }
 
 export interface OfferRedemptions {
@@ -538,6 +634,15 @@ export interface OfferServices {
   serviceId: string;
 }
 
+export interface OrganizationAssets {
+  contentType: string;
+  data: Buffer;
+  kind: string;
+  organizationId: string;
+  sha256: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface OrganizationIntegrations {
   branchId: string | null;
   config: Generated<Json>;
@@ -569,8 +674,11 @@ export interface Organizations {
   createdAt: Generated<Timestamp>;
   currency: Generated<string>;
   currentPeriodEndsAt: Timestamp | null;
+  disabledFeatures: Generated<string[]>;
   email: string | null;
+  faviconUrl: string | null;
   id: Generated<string>;
+  industry: Generated<string>;
   legalName: string | null;
   logoUrl: string | null;
   maxBranches: number | null;
@@ -579,15 +687,19 @@ export interface Organizations {
   onboardingState: Generated<Json>;
   phone: string | null;
   postalCode: string | null;
+  presetVersion: Generated<number>;
   state: string | null;
   status: Generated<string>;
   subscriptionPlan: Generated<string>;
   subscriptionStatus: Generated<string>;
   taxId: string | null;
   taxLabel: Generated<string>;
+  themeMode: Generated<string>;
+  themePrimary: string | null;
   timezone: Generated<string>;
   trialEndsAt: Timestamp | null;
   updatedAt: Generated<Timestamp>;
+  wording: Generated<Json>;
 }
 
 export interface OrganizationSettings {
@@ -599,6 +711,7 @@ export interface OrganizationSettings {
   invoicePrefix: Generated<string>;
   maxAdvanceBookingDays: Generated<number>;
   minBookingNoticeMinutes: Generated<number>;
+  notifyStaffOfBookings: Generated<boolean>;
   onlineBookingEnabled: Generated<boolean>;
   organizationId: string;
   outstandingReminderEnabled: Generated<boolean>;
@@ -654,7 +767,9 @@ export interface Packages {
   customerSegment: Generated<string>;
   description: string | null;
   id: Generated<string>;
+  kind: Generated<string>;
   maxPerCustomer: number | null;
+  memberOfferId: string | null;
   name: string;
   organizationId: string;
   price: Int8;
@@ -740,6 +855,14 @@ export interface Refunds {
   refundNumber: string;
 }
 
+export interface ResourceTypes {
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  name: string;
+  organizationId: string;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface RolePermissions {
   organizationId: string;
   permissionKey: string;
@@ -749,6 +872,7 @@ export interface RolePermissions {
 export interface Roles {
   createdAt: Generated<Timestamp>;
   description: string | null;
+  hiddenScreens: Generated<string[]>;
   homeScreen: Generated<string>;
   id: Generated<string>;
   isLocked: Generated<boolean>;
@@ -818,6 +942,7 @@ export interface Services {
   onlineBookable: Generated<boolean>;
   organizationId: string;
   price: Int8;
+  resourceTypeId: string | null;
   sortOrder: Generated<number>;
   status: Generated<string>;
   taxRateBp: number | null;
@@ -889,6 +1014,20 @@ export interface StaffLeaves {
   updatedAt: Generated<Timestamp>;
 }
 
+export interface StaffNotifications {
+  appointmentId: string | null;
+  body: string | null;
+  branchId: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  kind: string;
+  link: string | null;
+  organizationId: string;
+  readAt: Timestamp | null;
+  staffId: string;
+  title: string;
+}
+
 export interface StaffScheduleOverrides {
   createdAt: Generated<Timestamp>;
   createdBy: string | null;
@@ -933,6 +1072,38 @@ export interface StaffTimeBlocks {
   reason: string;
   staffId: string;
   startAt: Timestamp;
+}
+
+export interface SupportTicketMessages {
+  authorId: string | null;
+  authorName: string;
+  body: string;
+  createdAt: Generated<Timestamp>;
+  id: Generated<string>;
+  organizationId: string;
+  side: string;
+  ticketId: string;
+}
+
+export interface SupportTickets {
+  branchId: string | null;
+  category: string;
+  closedAt: Timestamp | null;
+  createdAt: Generated<Timestamp>;
+  createdBy: string | null;
+  createdByName: string;
+  id: Generated<string>;
+  lastMessageAt: Generated<Timestamp>;
+  lastMessageSide: Generated<string>;
+  number: Generated<Int8>;
+  organizationId: string;
+  pageUrl: string | null;
+  platformUnread: Generated<boolean>;
+  priority: Generated<string>;
+  salonUnread: Generated<boolean>;
+  status: Generated<string>;
+  subject: string;
+  updatedAt: Generated<Timestamp>;
 }
 
 export interface UserBranches {
@@ -996,22 +1167,27 @@ export interface WhatsappTemplates {
 }
 
 export interface DB {
+  appointmentChangeRequests: AppointmentChangeRequests;
   appointmentEvents: AppointmentEvents;
   appointmentItems: AppointmentItems;
   appointments: Appointments;
+  appointmentSeries: AppointmentSeries;
   attendanceDays: AttendanceDays;
   attendancePunches: AttendancePunches;
   auditLogs: AuditLogs;
   branches: Branches;
   branchHours: BranchHours;
+  branchResources: BranchResources;
   campaigns: Campaigns;
   consentEvents: ConsentEvents;
   customerAccounts: CustomerAccounts;
+  customerLinks: CustomerLinks;
   customerNotificationPreferences: CustomerNotificationPreferences;
   customerPackageItems: CustomerPackageItems;
   customerPackages: CustomerPackages;
   customers: Customers;
   customerStats: CustomerStats;
+  customFields: CustomFields;
   documentSequences: DocumentSequences;
   expertise: Expertise;
   holidays: Holidays;
@@ -1021,14 +1197,18 @@ export interface DB {
   jobState: JobState;
   ledgerAdjustments: LedgerAdjustments;
   ledgerEntries: LedgerEntries;
+  membershipRewardGrants: MembershipRewardGrants;
+  membershipRewards: MembershipRewards;
   notifications: Notifications;
   notificationTemplates: NotificationTemplates;
   offerBranches: OfferBranches;
   offerCategories: OfferCategories;
   offerCustomers: OfferCustomers;
+  offerMembershipPlans: OfferMembershipPlans;
   offerRedemptions: OfferRedemptions;
   offers: Offers;
   offerServices: OfferServices;
+  organizationAssets: OrganizationAssets;
   organizationIntegrations: OrganizationIntegrations;
   organizations: Organizations;
   organizationSettings: OrganizationSettings;
@@ -1041,6 +1221,7 @@ export interface DB {
   permissions: Permissions;
   refreshTokens: RefreshTokens;
   refunds: Refunds;
+  resourceTypes: ResourceTypes;
   rolePermissions: RolePermissions;
   roles: Roles;
   screenReleases: ScreenReleases;
@@ -1053,10 +1234,13 @@ export interface DB {
   staffBreaks: StaffBreaks;
   staffExpertise: StaffExpertise;
   staffLeaves: StaffLeaves;
+  staffNotifications: StaffNotifications;
   staffScheduleOverrides: StaffScheduleOverrides;
   staffServices: StaffServices;
   staffShifts: StaffShifts;
   staffTimeBlocks: StaffTimeBlocks;
+  supportTicketMessages: SupportTicketMessages;
+  supportTickets: SupportTickets;
   userBranches: UserBranches;
   userRecoveryCodes: UserRecoveryCodes;
   users: Users;

@@ -62,6 +62,8 @@ export const serviceSchema = z
       .array(z.object({ branchId: zId, priceOverride: zMoney.nullish() }))
       .default([]),
     expertiseIds: z.array(zId).default([]),
+    /** The kind of chair or station the service needs (null: none). Left out: unchanged. */
+    resourceTypeId: zId.nullish(),
     onlineBookable: z.boolean().default(true),
     sortOrder: z.number().int().min(0).max(9999).default(0),
     status: z.enum(['active', 'inactive', 'archived']).default('active'),
@@ -71,6 +73,19 @@ export const serviceSchema = z
     path: ['branches'],
   });
 export type ServiceInput = z.input<typeof serviceSchema>;
+
+// ───────────── Chairs and stations ─────────────
+/**
+ * A kind of place a service is done on ("Hair chair", "Facial bed") and how many each branch has. A branch left out
+ * keeps its number; `quantity: null` removes the limit there. `serviceIds`, when given, is the full list of services
+ * that need it.
+ */
+export const resourceTypeSchema = z.object({
+  name: z.string().trim().min(2, 'At least 2 characters').max(60),
+  quantities: z.array(z.object({ branchId: zId, quantity: z.number().int().min(0).max(500).nullable() })).max(200).default([]),
+  serviceIds: z.array(zId).max(1000).optional(),
+});
+export type ResourceTypeInput = z.input<typeof resourceTypeSchema>;
 
 // ───────────── Staff ─────────────
 export const staffSchema = z.object({
@@ -160,6 +175,19 @@ export type LeaveInput = z.input<typeof leaveSchema>;
 
 export const leaveDecisionSchema = z.object({ status: z.enum(['approved', 'rejected', 'cancelled']) });
 
+/** A team member asking for leave for themselves: it always waits for a manager's decision. */
+export const leaveRequestSchema = z
+  .object({
+    leaveType: z.enum(LEAVE_TYPES).default('casual'),
+    startDate: zDate,
+    endDate: zDate,
+    halfDay: z.enum(HALF_DAY_OPTIONS).default('none'),
+    reason: optionalText(500),
+  })
+  .refine((v) => v.endDate >= v.startDate, { message: 'End date must be on or after start date', path: ['endDate'] })
+  .refine((v) => v.halfDay === 'none' || v.startDate === v.endDate, { message: 'Half-day leave must be a single day', path: ['halfDay'] });
+export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
+
 export const timeBlockSchema = z
   .object({
     staffId: zId,
@@ -191,6 +219,8 @@ export const offerSchema = z
     loyaltyMinSpend: zMoney.nullish(),
     birthdayWindowDays: z.number().int().min(0).max(31).default(7),
     customerIds: z.array(zId).default([]),
+    /** With eligibility "members": members of these plans (none: members of any plan). */
+    membershipPlanIds: z.array(zId).default([]),
     validFrom: zDate,
     validTo: zDate,
     validWeekdays: z.array(zWeekday).max(7).nullish(),
@@ -250,5 +280,48 @@ export const packageSchema = z
     message: 'Each service can appear only once — increase its quantity instead',
     path: ['items'],
   })
+  .refine((v) => !v.saleStartsOn || !v.saleEndsOn || v.saleEndsOn >= v.saleStartsOn, { message: 'The last day of sale must be on or after the first', path: ['saleEndsOn'] })
   .refine((v) => v.allBranches || v.branchIds.length > 0, { message: 'Choose at least one branch', path: ['branchIds'] });
 export type PackageInput = z.input<typeof packageSchema>;
+
+// ───────────── Memberships ─────────────
+/** How long a membership lasts, in months; stored as days (a month counts as 30 days, a year as 365). */
+export const MEMBERSHIP_MONTHS = [1, 3, 6, 12, 24] as const;
+export function membershipDays(months: number): number {
+  return months % 12 === 0 ? (months / 12) * 365 : months * 30;
+}
+export function membershipMonths(days: number): number {
+  return days % 365 === 0 ? (days / 365) * 12 : Math.max(1, Math.round(days / 30));
+}
+
+/**
+ * A membership plan: a price for a time, with perks for members — a discount on services, free services included,
+ * and more free services unlocked by spending during the membership.
+ */
+export const membershipPlanSchema = z
+  .object({
+    code: zCode,
+    name: zName,
+    description: optionalText(1000),
+    price: zMoney,
+    taxRateBp: zBasisPoints.nullish(),
+    months: z.number().int().min(1).max(36),
+    /** Member discount on services, in basis points (1000 = 10%). Null or 0: none. */
+    discountBp: z.number().int().min(0).max(10000).nullish(),
+    items: z.array(z.object({ serviceId: zId, quantity: z.number().int().min(1).max(100) })).max(30).default([]),
+    rewards: z
+      .array(z.object({ id: zId.optional(), spendThreshold: zMoney.refine((v) => v > 0, 'Enter an amount'), serviceId: zId, quantity: z.number().int().min(1).max(20) }))
+      .max(10)
+      .default([]),
+    allBranches: z.boolean().default(true),
+    branchIds: z.array(zId).default([]),
+    saleLimitTotal: z.number().int().min(1).nullish(),
+    status: z.enum(['active', 'inactive', 'archived']).default('active'),
+  })
+  .refine((v) => new Set(v.items.map((i) => i.serviceId)).size === v.items.length, { message: 'Each service can appear only once — increase its quantity instead', path: ['items'] })
+  .refine((v) => v.allBranches || v.branchIds.length > 0, { message: 'Choose at least one branch', path: ['branchIds'] });
+export type MembershipPlanInput = z.input<typeof membershipPlanSchema>;
+
+/** Whether a package can be sold today (see the API's packageState). */
+export const PACKAGE_STATES = ['on_sale', 'scheduled', 'ended', 'sold_out', 'paused', 'archived'] as const;
+export type PackageState = (typeof PACKAGE_STATES)[number];

@@ -1,10 +1,9 @@
-import { screenDef, type Permission, type ScreenKey } from '@salon/shared';
-import { Hammer, Lock } from 'lucide-react';
-import { Link, Navigate, Outlet, useLocation, useMatches } from 'react-router';
+import { BRAND, type FeatureKey, type Permission } from '@salon/shared';
+import { Lock } from 'lucide-react';
+import { Link, Navigate, Outlet, useLocation } from 'react-router';
 import { Spinner } from '@/components/ui/display';
 import { ButtonLink } from '@/components/ui/button';
-import { visibleNav } from '@/components/layout/nav';
-import { homePath, useAuth, useCan, useScreens, useUser } from '@/lib/auth';
+import { homePath, useAuth, useCan, useFeature, useUser } from '@/lib/auth';
 
 /** Everything behind sign-in. Remembers where the person was going so sign-in can take them back. */
 export function RequireAuth() {
@@ -31,41 +30,30 @@ export function Forbidden() {
   );
 }
 
-/** Shows the page only to people holding at least one of the listed permissions (the API enforces the same rules). */
-export function RequirePermission({ any }: { any: Permission[] }) {
+/**
+ * Shows the page only to people holding at least one of the listed permissions, and only while its feature is on for
+ * the salon (the API enforces the same rules). Platform administrators reach salon pages only in support mode.
+ */
+export function RequirePermission({ any, feature }: { any: Permission[]; feature?: FeatureKey }) {
   const can = useCan();
+  const featureOn = useFeature();
   const user = useUser();
-  // A developer outside any salon has no salon screens; inside one they are held to the owner's permissions like anyone.
-  if (user.isPlatformAdmin && !user.actingAs) return <Forbidden />;
+  if (user.isPlatformAdmin && !user.support) return <Forbidden />;
+  if (feature && !featureOn(feature)) return <FeatureOff />;
   return can(any) ? <Outlet /> : <Forbidden />;
 }
 
-/** What everyone but a developer sees at the address of a screen that is still being finished. */
-export function NotReleased({ screen }: { screen: ScreenKey }) {
-  const can = useCan();
-  const screens = useScreens();
-  const label = screenDef(screen)?.label ?? 'This screen';
-  const first = visibleNav(can, screens.available)[0]?.items[0];
+function FeatureOff() {
+  const user = useUser();
+  const here = useLocation().pathname;
   return (
     <div className="mx-auto max-w-md py-16 text-center">
-      <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-surface-2 text-muted"><Hammer className="size-6" aria-hidden /></span>
-      <h1 className="text-xl font-semibold">{label} is not ready yet</h1>
-      <p className="mt-2 text-muted">We are still finishing this part of SalonOS. You will find it here as soon as it is released.</p>
-      {first && <div className="mt-6"><ButtonLink to={first.to}>Go to {first.label}</ButtonLink></div>}
+      <span className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-surface-2 text-muted"><Lock className="size-6" aria-hidden /></span>
+      <h1 className="text-xl font-semibold">This part is switched off for your business</h1>
+      <p className="mt-2 text-muted">Contact {BRAND.support} if you would like it switched on.</p>
+      {homePath(user) !== here && <div className="mt-6"><ButtonLink to={homePath(user)}>Go to my home screen</ButtonLink></div>}
     </div>
   );
-}
-
-/**
- * Renders the screen, unless it is still in development and the person is not a developer. The screen a route belongs to
- * is named in the route's `handle.screen` (see router.tsx); the API refuses the matching endpoints too.
- */
-export function ScreenGate() {
-  const matches = useMatches() as Array<{ handle?: { screen?: ScreenKey } }>;
-  const screens = useScreens();
-  const screen = [...matches].reverse().find((m) => m.handle?.screen)?.handle?.screen;
-  if (screen && !screens.available(screen)) return <NotReleased screen={screen} />;
-  return <Outlet />;
 }
 
 export function RequirePlatformAdmin() {

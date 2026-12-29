@@ -1,5 +1,6 @@
 {
-  "name": "salonos",
+  "name": "ams",
+  "description": "AMS by VSCodesLabs: appointment management for salons, clinics, consultants and other appointment businesses.",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -22,10 +23,10 @@
     "test:e2e:report": "playwright show-report"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@playwright/test": "1.64.1",
-    "concurrently": "9.2.5",
-    "typescript": "5.9.3"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "concurrently": "10.1.0",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=20.19"

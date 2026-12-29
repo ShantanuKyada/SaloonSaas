@@ -25,11 +25,18 @@ test.describe('Walk-ins', () => {
 
     const waiting = page.getByRole('region', { name: 'Waiting' });
     await expect(waiting.getByText(name)).toBeVisible();
-    await cardOf(waiting, name, 'Assign team member').getByRole('button', { name: 'Assign team member' }).click();
+    await cardOf(waiting, name, 'Assign').getByRole('button', { name: 'Assign', exact: true }).click();
     const assign = page.getByRole('dialog', { name: new RegExp(`Assign team member · ${name}`) });
-    // "Free until 12:30 PM" is not enough for a service that runs past a booking, so only take someone who is free for good.
-    const free = await assign.getByRole('combobox').locator('option').filter({ hasText: /— Free$/ }).first().getAttribute('value');
-    test.skip(!free, 'Nobody is free to take the walk-in right now.');
+    // Take someone free for long enough to finish the service now: the dialog marks anyone whose next booking or end of
+    // day comes first ("not enough time now"); late in the day that can be everyone (CI once ran at 5:16 PM on a Sunday,
+    // when the salon closes at 6:00 PM). Wait until the team list and everyone's live status have loaded (each option
+    // then reads "Name — status") before looking: `getAttribute` on an option that never appears would wait out the
+    // whole test instead of skipping it.
+    const options = assign.getByRole('combobox').locator('option');
+    await expect(options.filter({ hasText: / — / }).first()).toBeAttached();
+    const freeLongEnough = options.filter({ hasText: /— Free/ }).filter({ hasNotText: /not enough time/ });
+    test.skip((await freeLongEnough.count()) === 0, 'Nobody is free long enough to start the walk-in right now.');
+    const free = await freeLongEnough.first().getAttribute('value');
     await assign.getByRole('combobox').selectOption(free!);
     await expect(assign.getByRole('switch', { name: 'Start right now' })).toBeChecked();
     await assign.getByRole('button', { name: 'Start now' }).click();
@@ -39,6 +46,44 @@ test.describe('Walk-ins', () => {
     await cardOf(inService, name, 'Complete').getByRole('button', { name: 'Complete' }).click();
     await expect(page.getByRole('region', { name: 'Completed' }).getByText(name)).toBeVisible();
     await expect(cardOf(page.getByRole('region', { name: 'Completed' }), name, 'Create bill').getByRole('button', { name: 'Create bill' })).toBeVisible();
+  });
+
+  test('a new walk-in is added with just a name and mobile number, and the rest of the profile is filled in later', async ({ page, request }) => {
+    const api = await apiAs(request, USERS.rajkotReception);
+    const regular = uniqueName('E2E Regular');
+    const regularMobile = uniqueMobile();
+    await api.post('/customers', { fullName: regular, mobile: regularMobile });
+    const name = uniqueName('E2E Newcomer');
+
+    await signInAs(page, USERS.rajkotReception, '/walk-ins');
+    await page.getByRole('button', { name: /^Walk-in/ }).first().click();
+    const drawer = page.getByRole('dialog', { name: 'Walk-in' });
+    await drawer.getByRole('searchbox', { name: /Find customer/i }).fill(name);
+    await drawer.getByRole('button', { name: new RegExp(`Add “${name}” as a new customer`) }).click();
+    const newCustomer = drawer.getByRole('group', { name: 'New customer' });
+    await expect(newCustomer.getByLabel('Full name')).toHaveValue(name);
+    await expect(newCustomer.getByLabel('Mobile number')).toBeFocused();
+
+    // Someone else's number: offered their record instead of a duplicate
+    await newCustomer.getByLabel('Mobile number').fill(regularMobile);
+    await newCustomer.getByLabel('Mobile number').press('Enter');
+    await expect(newCustomer.getByText(`This mobile number already belongs to ${regular}`)).toBeVisible();
+
+    await newCustomer.getByLabel('Mobile number').fill(uniqueMobile());
+    await newCustomer.getByRole('button', { name: 'Add customer' }).click();
+    await expect(page.getByText(`${name} added`)).toBeVisible();
+    await expect(newCustomer).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Haircut (Women)' }).first().click();
+    await drawer.getByRole('button', { name: 'Add to queue' }).click();
+    await expect(page.getByRole('region', { name: 'Waiting' }).getByText(name)).toBeVisible();
+
+    // Their page asks for the rest of their details
+    // Search also matches phone numbers on any 3+ digits in the text, so pick the exact name.
+    const found = (await api.get<Array<{ id: string; fullName: string }>>('/customers/search', { q: name })).find((c) => c.fullName === name);
+    await page.goto(`/customers/${found!.id}`);
+    await expect(page.getByText('Only a name and mobile number so far')).toBeVisible();
+    await page.getByRole('button', { name: 'Add details' }).click();
+    await expect(page.getByRole('dialog', { name: 'Edit customer' }).getByLabel('Full name')).toHaveValue(name);
   });
 
   test('a walk-in who is not assigned yet can be removed from the queue', async ({ page, request }) => {

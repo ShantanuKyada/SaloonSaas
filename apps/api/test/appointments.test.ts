@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { sql } from 'kysely';
-import { at, authed, createBranch, createCustomer, createService, createStaff, createTenant, createUserWithRole, futureDate, type Tenant } from './helpers.js';
+import { at, authed, bookingDate, createBranch, createCustomer, createService, createStaff, createTenant, createUserWithRole, type Tenant } from './helpers.js';
 import { withSystem } from '../src/db/tenant.js';
 
 let t: Tenant;
@@ -10,7 +10,7 @@ let facial: string;
 let rahul: string;
 let priya: string;
 let customerId: string;
-const date = futureDate(3);
+const date = bookingDate(3);
 
 const book = (body: Record<string, unknown>, token = () => t.owner.token) => authed(token()).post('/appointments').send({ branchId: t.branchId, notifyCustomer: true, ...body });
 const item = (serviceId: string, staffId: string, time: string, extra: Record<string, unknown> = {}) => ({ serviceId, staffId, startAt: at(date, time), ...extra });
@@ -86,7 +86,7 @@ describe('booking', () => {
   });
 
   it('refuses bookings during staff leave', async () => {
-    const leaveDate = futureDate(5);
+    const leaveDate = bookingDate(5);
     const leave = await owner.post('/staff-leaves').send({ staffId: priya, startDate: leaveDate, endDate: leaveDate });
     expect(leave.status).toBe(201);
     const res = await book({ customerId, items: [{ serviceId: facial, staffId: priya, startAt: at(leaveDate, '12:00') }] });
@@ -141,7 +141,7 @@ describe('availability', () => {
   });
 
   it('reports on-leave staff', async () => {
-    const leaveDate = futureDate(5);
+    const leaveDate = bookingDate(5);
     const res = await owner.get(`/scheduling/availability?branchId=${t.branchId}&date=${leaveDate}&serviceIds=${facial}`);
     expect(res.body.data.staff[0]).toMatchObject({ displayName: 'Priya', state: 'on_leave', slots: [] });
   });
@@ -289,5 +289,27 @@ describe('data isolation', () => {
     expect(customers.status).toBe(403);
     const ledger = await authed(token).get('/billing/invoices');
     expect([403, 404]).toContain(ledger.status);
+  });
+});
+
+describe('quick add customers', () => {
+  it('adds a customer from just a name and mobile number, at the branch the receptionist is working in', async () => {
+    const branch = await createBranch(t, 'Quick Branch', 'QCK');
+    const res = await owner.post('/customers/quick').send({ fullName: 'Asha Quick', mobile: '98123 00001', branchId: branch });
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ fullName: 'Asha Quick', registeredBranchId: branch, gender: 'unspecified', email: null, dateOfBirth: null });
+    expect(res.body.data.mobile).toMatch(/9812300001$/);
+
+    const again = await owner.post('/customers/quick').send({ fullName: 'Someone Else', mobile: '9812300001' });
+    expect(again.status).toBe(409);
+    expect(again.body.details.existing.fullName).toBe('Asha Quick');
+  });
+
+  it('refuses a branch the user does not work at', async () => {
+    const other = await createBranch(t, 'Far Branch', 'FAR');
+    const receptionist = await createUserWithRole(t, 'receptionist', { branchIds: [t.branchId] });
+    const res = await authed(receptionist.token).post('/customers/quick').send({ fullName: 'Wrong Branch', mobile: '9812300002', branchId: other });
+    expect(res.status).toBe(403);
+    expect(res.body.errorCode).toBe('BRANCH_ACCESS_DENIED');
   });
 });

@@ -1,4 +1,4 @@
-import { changePasswordSchema, loginSchema, mfaConfirmSchema, mfaEnableSchema, mfaLoginSchema } from '@salon/shared';
+import { changePasswordSchema, CSRF_HEADER_VALUE, LEGACY_CSRF_HEADER_VALUES, loginSchema, mfaConfirmSchema, mfaEnableSchema, mfaLoginSchema } from '@salon/shared';
 import type { CookieOptions, Request, Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { cookieSecure, env, scaledLimit } from '../../config/env.js';
@@ -44,12 +44,7 @@ const cookieOptions: CookieOptions = {
 };
 
 function meta(req: Request): ClientMeta {
-  return {
-    ip: req.ip ?? null,
-    userAgent: req.get('user-agent') ?? null,
-    requestId: (req as Request & { requestId: string }).requestId,
-    actingOrganization: req.get('x-acting-organization') ?? null,
-  };
+  return { ip: req.ip ?? null, userAgent: req.get('user-agent') ?? null, requestId: (req as Request & { requestId: string }).requestId };
 }
 
 /**
@@ -57,7 +52,8 @@ function meta(req: Request): ClientMeta {
  * cross-site form or image cannot trigger them (browsers only send it after a CORS preflight we do not allow).
  */
 function requireCsrfHeader(req: Request): void {
-  if (req.get('x-requested-with') !== 'salonos') {
+  const value = req.get('x-requested-with');
+  if (value !== CSRF_HEADER_VALUE && !(value && LEGACY_CSRF_HEADER_VALUES.includes(value))) {
     throw new AppError(403, 'FORBIDDEN', 'Missing request header.');
   }
 }
@@ -109,7 +105,7 @@ r.post('/logout', { summary: 'Sign out this device', auth: 'public', status: 204
   return undefined;
 });
 
-r.get('/me', { summary: 'Current user, organization, branches and permissions', auth: 'any', allowUnenrolled: true }, async ({ auth }) => buildSession(auth.userId, auth.actingOrgId));
+r.get('/me', { summary: 'Current user, organization, branches and permissions', auth: 'any', allowUnenrolled: true }, async ({ auth }) => buildSession(auth.userId, auth));
 
 r.post('/change-password', { summary: 'Change own password', auth: 'any', allowUnenrolled: true, body: changePasswordSchema, status: 204 }, async ({ auth, body }) => {
   await changePassword(auth, body.currentPassword, body.newPassword);

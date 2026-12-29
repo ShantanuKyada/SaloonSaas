@@ -17,7 +17,7 @@ export function createPool(connectionString: string, max = env.DB_POOL_MAX): pg.
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
     statement_timeout: env.DB_STATEMENT_TIMEOUT_MS,
-    application_name: 'salonos',
+    application_name: 'ams',
     ssl: env.DB_SSL ? { rejectUnauthorized: true } : undefined,
   });
   return pool;

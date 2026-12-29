@@ -1,3 +1,4 @@
+import { createOrganizationSchema } from '@salon/shared';
 import { randomUUID } from 'node:crypto';
 import { DateTime } from 'luxon';
 import request from 'supertest';
@@ -34,22 +35,13 @@ export async function createTenant(label = 'T'): Promise<Tenant> {
   const result = await withSystem((tx) =>
     provisionOrganization(
       tx,
-      {
+      createOrganizationSchema.parse({
         name: `Salon ${code}`,
         code,
-        country: 'IN',
-        currency: 'INR',
         timezone: TZ,
-        subscriptionPlan: 'trial',
-        legalName: null,
-        contactPerson: null,
-        email: null,
-        phone: null,
-        taxId: null,
-        maxBranches: null,
-        owner: { fullName: 'Test Owner', email, phone: null, password: PASSWORD },
+        owner: { fullName: 'Test Owner', email, password: PASSWORD, mustChangePassword: false },
         firstBranch: { name: 'Main Branch', code: 'MAIN', city: 'Rajkot' },
-      },
+      }),
       systemContext(null),
     ),
   );
@@ -108,6 +100,17 @@ export async function createCustomer(t: Tenant, name: string, mobile?: string): 
 /** A local date some days ahead (so bookings are never "in the past"), in the branch time zone. */
 export function futureDate(daysAhead = 3): string {
   return DateTime.now().setZone(TZ).plus({ days: daysAhead }).toISODate()!;
+}
+
+/**
+ * A future date to book on: `daysAhead` days from today, moved to Monday if that falls on a Sunday. New salons close at
+ * 18:00 on Sundays instead of 20:00 (DEFAULT_HOURS in modules/organizations/provision.ts), so evening bookings on a
+ * Sunday are refused as outside opening hours, and tests using a plain `futureDate` failed on whichever weekday put
+ * their date on a Sunday. Use `futureDate` for relative dates that are not booked (today, yesterday, as-of dates).
+ */
+export function bookingDate(daysAhead = 3): string {
+  const day = DateTime.now().setZone(TZ).plus({ days: daysAhead });
+  return (day.weekday === 7 ? day.plus({ days: 1 }) : day).toISODate()!;
 }
 
 export function at(date: string, time: string): string {

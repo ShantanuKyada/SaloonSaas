@@ -1,4 +1,4 @@
-import type { ApiErrorBody, ErrorCode, PageMeta } from '@salon/shared';
+import { CSRF_HEADER_VALUE, type ApiErrorBody, type ErrorCode, type PageMeta } from '@salon/shared';
 
 // Single place that talks to the API: attaches the access token, silently renews it from the refresh cookie when it
 // expires, and turns every failure into an ApiError with a message that is safe to show to a receptionist.
@@ -31,32 +31,24 @@ const listeners = new Set<() => void>();
 export const setAccessToken = (token: string | null) => {
   accessToken = token;
 };
+
+// Support mode: a platform administrator working inside a salon on a short-lived token that is never renewed. When
+// it runs out the person goes back to the platform, instead of the app renewing their own (platform) session.
+let supportMode = false;
+const supportEndedListeners = new Set<() => void>();
+export const setSupportMode = (on: boolean) => {
+  supportMode = on;
+};
+export const onSupportEnded = (fn: () => void) => {
+  supportEndedListeners.add(fn);
+  return () => supportEndedListeners.delete(fn);
+};
 export const getAccessToken = () => accessToken;
 /** Called when the session can no longer be renewed (signed out elsewhere, disabled, expired). */
 export const onSessionLost = (fn: () => void) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
 };
-
-// A developer (platform administrator) can work inside a salon: the salon's id travels with every request in this header.
-// It lives in sessionStorage, so closing the tab ends it, and the server ignores it for anyone who is not a developer.
-const ACTING_KEY = 'salonos:acting-salon';
-let actingOrganization: string | null = null;
-try {
-  actingOrganization = sessionStorage.getItem(ACTING_KEY);
-} catch {
-  /* storage unavailable: no salon is remembered */
-}
-export const getActingOrganization = () => actingOrganization;
-export function setActingOrganization(id: string | null): void {
-  actingOrganization = id;
-  try {
-    if (id) sessionStorage.setItem(ACTING_KEY, id);
-    else sessionStorage.removeItem(ACTING_KEY);
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 const staleListeners = new Set<() => void>();
 /** Called when the server shows the signed-in user's situation changed under them (two-step sign-in became required, a screen was withdrawn). */
@@ -75,24 +67,51 @@ export const setRefreshHandler = (fn: (r: RefreshResult) => void) => {
   onRefreshed = fn;
 };
 
+// Renewals are taken one at a time across every tab of the browser. Tabs share the refresh cookie and each renewal
+// rotates it, so two tabs renewing at once (tabs restored on start-up, several links opened together) would send the
+// same cookie twice; the server treats a refresh token used twice as stolen, refuses it and ends every session of that
+// sign-in. Holding a Web Lock while renewing makes the next tab wait, then send the cookie the last renewal just set.
+// The name predates the rename to AMS and stays: a tab still on the old page must wait on the same lock.
+const RENEWAL_LOCK = 'salonos-session-renewal';
+// Bounds how long one stuck renewal can keep the other tabs waiting.
+const RENEWAL_TIMEOUT_MS = 15_000;
+
+function oneTabAtATime<T>(task: () => Promise<T>): Promise<T> {
+  // Web Locks exist only in secure contexts (HTTPS, localhost); elsewhere renew directly, as before.
+  const locks: LockManager | undefined = typeof navigator === 'undefined' ? undefined : navigator.locks;
+  // request() resolves with what the task resolves with; its DOM typing does not unwrap the task's promise.
+  return locks ? (locks.request(RENEWAL_LOCK, task) as unknown as Promise<T>) : task();
+}
+
+// A server that is restarting (a deploy) or a dropped connection is not the same as "your session is over": those
+// renewals are tried again a few times before anyone is sent back to the sign-in page.
+const TRANSIENT_RETRY_DELAYS_MS = [1_000, 2_000, 4_000];
+
+async function renewOnce(): Promise<'ok' | 'refused' | 'unreachable'> {
+  try {
+    const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(RENEWAL_TIMEOUT_MS) : undefined;
+    const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-Requested-With': CSRF_HEADER_VALUE }, signal });
+    if (res.status >= 500 || res.status === 408 || res.status === 429) return 'unreachable';
+    if (!res.ok) return 'refused';
+    const json = (await res.json()) as { data: RefreshResult };
+    accessToken = json.data.accessToken;
+    onRefreshed?.(json.data);
+    return 'ok';
+  } catch {
+    return 'unreachable';
+  }
+}
+
 export async function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
-    try {
-      const headers: Record<string, string> = { 'X-Requested-With': 'salonos' };
-      // The refreshed session must describe the same salon a developer is working inside.
-      if (actingOrganization) headers['X-Acting-Organization'] = actingOrganization;
-      const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include', headers });
-      if (!res.ok) return false;
-      const json = (await res.json()) as { data: RefreshResult };
-      accessToken = json.data.accessToken;
-      onRefreshed?.(json.data);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setTimeout(() => (refreshing = null), 0);
+  refreshing ??= oneTabAtATime(async () => {
+    for (let attempt = 0; ; attempt++) {
+      const result = await renewOnce();
+      if (result !== 'unreachable' || attempt >= TRANSIENT_RETRY_DELAYS_MS.length) return result === 'ok';
+      await new Promise((resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt]));
     }
-  })();
+  }).finally(() => {
+    setTimeout(() => (refreshing = null), 0);
+  });
   return refreshing;
 }
 
@@ -121,10 +140,9 @@ function toQuery(query: RequestOptions['query']): string {
 
 async function send(method: string, path: string, opts: RequestOptions): Promise<Response> {
   // Cookie-authenticated endpoints (refresh, logout) require this header, which cross-site pages cannot send.
-  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': 'salonos' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-Requested-With': CSRF_HEADER_VALUE };
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  if (actingOrganization) headers['X-Acting-Organization'] = actingOrganization;
   if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
   try {
     return await fetch(`${BASE}${path}${toQuery(opts.query)}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body), credentials: 'include', signal: opts.signal });
@@ -136,7 +154,9 @@ async function send(method: string, path: string, opts: RequestOptions): Promise
 
 export async function request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<{ data: T; meta?: PageMeta }> {
   let res = await send(method, path, opts);
-  if (res.status === 401 && !opts.noRefresh && !path.startsWith('/auth/')) {
+  if (res.status === 401 && supportMode) {
+    supportEndedListeners.forEach((fn) => fn());
+  } else if (res.status === 401 && !opts.noRefresh && !path.startsWith('/auth/')) {
     if (await refreshSession()) res = await send(method, path, opts);
     else {
       listeners.forEach((fn) => fn());

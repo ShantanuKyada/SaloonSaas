@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/core/passwords.js';
 import { withSystem } from '../src/db/tenant.js';
-import { api, authed, createTenant, createUserWithRole, login, PASSWORD, type Tenant } from './helpers.js';
+import { authed, createTenant, createUserWithRole, login, PASSWORD, type Tenant } from './helpers.js';
 
 // The API refuses the endpoints of a screen that is still in development, except to developers. The release lookup is
 // replaced here by a switch this file controls, so nothing is written to the shared database and tests running at the
@@ -17,7 +17,7 @@ vi.mock('../src/core/releases.js', () => ({
 
 let t: Tenant;
 let owner: ReturnType<typeof authed>;
-let developerToken: string;
+let developer: ReturnType<typeof authed>;
 
 beforeAll(async () => {
   t = await createTenant('gate');
@@ -26,10 +26,8 @@ beforeAll(async () => {
   await withSystem(async (tx) =>
     tx.insertInto('users').values({ email, fullName: 'VSCodesLabs', passwordHash: await hashPassword(PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).execute(),
   );
-  developerToken = await login(email);
+  developer = authed(await login(email));
 });
-
-const asDeveloperInside = (url: string) => api().get(`/api/v1${url}`).set('Authorization', `Bearer ${developerToken}`).set('X-Acting-Organization', t.orgId);
 
 describe('endpoints of a screen in development', () => {
   it('answer everyone while the screen is live', async () => {
@@ -39,7 +37,7 @@ describe('endpoints of a screen in development', () => {
   });
 
   it('are refused to owners and staff with a plain reason, whatever their permissions', async () => {
-    releases.development.add('offers').add('activity-log');
+    releases.development.add('offers').add('activity');
     const refused = await owner.get('/offers');
     expect(refused.status).toBe(403);
     expect(refused.body.errorCode).toBe('SCREEN_NOT_RELEASED');
@@ -51,13 +49,15 @@ describe('endpoints of a screen in development', () => {
     expect((await owner.post('/offers').send({})).body.errorCode).toBe('SCREEN_NOT_RELEASED');
   });
 
-  it('stay open to a developer working inside any salon', async () => {
+  it('stay open to a developer working inside any salon (support mode)', async () => {
     releases.development.add('offers');
-    expect((await asDeveloperInside('/offers')).status).toBe(200);
+    const opened = await developer.post(`/platform/organizations/${t.orgId}/support`);
+    expect(opened.status).toBe(200);
+    expect((await authed(opened.body.data.accessToken).get('/offers')).status).toBe(200);
   });
 
   it('leave every other screen alone, even though they are in the same salon', async () => {
-    releases.development.add('offers').add('campaigns').add('message-templates').add('activity-log');
+    releases.development.add('offers').add('campaigns').add('templates').add('activity');
     for (const url of ['/customers', '/services', '/service-categories', '/staff']) {
       expect((await owner.get(url)).status, url).toBe(200);
     }

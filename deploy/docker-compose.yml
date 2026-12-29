@@ -4,10 +4,12 @@
 # TLS is terminated in front of the `web` service (see docs/DEPLOYMENT.md). For a managed PostgreSQL service, delete the
 # `db` service, point DB_HOST at it and drop DATABASE_SUPERUSER_URL (the roles are then created by your infrastructure).
 
+# The project name predates the rename to AMS and stays: changing it would start new containers beside the running
+# ones and leave the existing database volume (salonos_pgdata) behind.
 name: salonos
 
 x-api: &api
-  image: salonos-api:${TAG:-latest}
+  image: ams-api:${TAG:-latest}
   build:
     context: ..
     dockerfile: deploy/Dockerfile.api
@@ -81,7 +83,7 @@ services:
         condition: service_completed_successfully
 
   web:
-    image: salonos-web:${TAG:-latest}
+    image: ams-web:${TAG:-latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web

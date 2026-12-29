@@ -11,9 +11,11 @@ import { DateInput, Field } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime } from '@/lib/format';
+import { useWording } from '@/lib/wording';
 
 /** Every bill, payment and adjustment for one customer with a running balance: the single source of truth for what they owe. */
 export function Component() {
+  const w = useWording();
   const [params, setParams] = useSearchParams();
   const money = useMoney();
   const { timezone, scopeBranchId } = useBranch();
@@ -32,7 +34,7 @@ export function Component() {
 
   return (
     <div>
-      <PageHeader title="Customer ledger" description="A running account of bills and payments." actions={customerId && <Button variant="outline" icon={<Download className="size-4" />} onClick={() => void api.download('/ledger/export', { customerId, from: from || undefined, to: to || undefined, branchId: scopeBranchId })}>Export</Button>} />
+      <PageHeader title={`${w.client} ledger`} description="A running account of bills and payments." actions={customerId && <Button variant="outline" icon={<Download className="size-4" />} onClick={() => void api.download('/ledger/export', { customerId, from: from || undefined, to: to || undefined, branchId: scopeBranchId })}>Export</Button>} />
       <Card className="mb-5">
         <CustomerPicker value={customerId} onChange={(c) => { set({ customerId: c?.id ?? null }); setPicked(c); }} autoFocus={!customerId} />
         {customerId && <div className="mt-4 flex flex-wrap gap-3"><Field label="From" className="w-44"><DateInput value={from} onChange={(e) => set({ from: e.target.value })} /></Field><Field label="To" className="w-44"><DateInput value={to} onChange={(e) => set({ to: e.target.value })} /></Field></div>}

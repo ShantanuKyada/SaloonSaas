@@ -12,10 +12,12 @@ import { useCan } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { useDebounced } from '@/lib/hooks';
 import { StaffFormDrawer } from './StaffFormDrawer';
+import { useWording } from '@/lib/wording';
 
 type StatusFilter = 'active' | 'all' | 'inactive';
 
 export function Component() {
+  const w = useWording();
   const navigate = useNavigate();
   const manage = useCan()('staff.manage');
   const { scopeBranchId, branches } = useBranch();
@@ -44,7 +46,7 @@ export function Component() {
 
   return (
     <div>
-      <PageHeader title="Team members" description="Your stylists, therapists and front-desk staff." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add team member</Button>} />
+      <PageHeader title={w.providers} description="Your stylists, therapists and front-desk staff." actions={manage && <Button icon={<Plus className="size-4" />} onClick={() => setAdding(true)}>Add team member</Button>} />
       <Card padded={false}>
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search by name, code or mobile" className="w-full sm:w-72" aria-label="Search team members" />

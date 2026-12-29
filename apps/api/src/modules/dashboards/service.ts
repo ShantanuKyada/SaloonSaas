@@ -6,7 +6,10 @@ import { addDays, daysBetween, eachDate, todayIn } from '../../core/time.js';
 import { localDateConditionsTz } from '../../core/sql.js';
 import { loadOrg } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
+
+const NONE = '00000000-0000-0000-0000-000000000000';
 import { loadSalonNow, sumNow, type BranchNow } from './now.js';
+import { customerFavourite, customerInBranches, customerMetrics, customerScope } from '../customers/service.js';
 
 const MINUTE = 60_000;
 
@@ -162,8 +165,8 @@ export async function buildAlerts(tx: Tx, auth: AuthContext, orgId: string, bran
   if (canMoney) {
     const out = await outstandingNow(tx, orgId, branches, today);
     const last30 = await revenueBetween(tx, orgId, branches, { from: addDays(today, -29), to: today });
-    if (out.overdue > 0) alerts.push({ id: 'overdue', severity: out.overdue > Math.max(last30.billed * 0.25, 1) ? 'critical' : 'warning', title: `${formatMoney(out.overdue, currency)} is overdue`, detail: `${out.customers} customer${out.customers === 1 ? '' : 's'} have pending payments. Send reminders or collect at their next visit.`, link: '/billing/outstanding' });
-    else if (last30.billed > 0 && out.total > last30.billed * 0.3) alerts.push({ id: 'high-outstanding', severity: 'warning', title: `Pending payments are ${formatMoney(out.total, currency)}`, detail: 'That is more than 30% of the last 30 days of billing.', link: '/billing/outstanding' });
+    if (out.overdue > 0) alerts.push({ id: 'overdue', severity: out.overdue > Math.max(last30.billed * 0.25, 1) ? 'critical' : 'warning', title: `${formatMoney(out.overdue, currency)} is overdue`, detail: `${out.customers} customer${out.customers === 1 ? '' : 's'} have pending payments. Send reminders or collect at their next visit.`, link: '/billing/pending' });
+    else if (last30.billed > 0 && out.total > last30.billed * 0.3) alerts.push({ id: 'high-outstanding', severity: 'warning', title: `Pending payments are ${formatMoney(out.total, currency)}`, detail: 'That is more than 30% of the last 30 days of billing.', link: '/billing/pending' });
   }
 
   const outcomes = await tx
@@ -184,10 +187,10 @@ export async function buildAlerts(tx: Tx, auth: AuthContext, orgId: string, bran
   const cancelRate = recent ? Number(outcomes.recentCancelled) / recent : 0;
   const priorRate = Number(outcomes.prior) ? Number(outcomes.priorCancelled) / Number(outcomes.prior) : 0;
   if (recent >= 10 && cancelRate >= 0.2 && cancelRate > priorRate * 1.5) {
-    alerts.push({ id: 'cancellations', severity: 'warning', title: 'More cancellations than usual', detail: `${Math.round(cancelRate * 100)}% of bookings this week were cancelled (usually ${Math.round(priorRate * 100)}%).`, link: '/reports/appointments' });
+    alerts.push({ id: 'cancellations', severity: 'warning', title: 'More cancellations than usual', detail: `${Math.round(cancelRate * 100)}% of bookings this week were cancelled (usually ${Math.round(priorRate * 100)}%).`, link: '/reports/appointments-cancellations' });
   }
   if (Number(outcomes.recentNoShow) >= 3 && Number(outcomes.recentNoShow) / Math.max(recent, 1) >= 0.1) {
-    alerts.push({ id: 'no-shows', severity: 'warning', title: 'No-shows are up', detail: `${outcomes.recentNoShow} customers did not turn up in the last 7 days. Reminders may need to go out earlier.`, link: '/reports/appointments' });
+    alerts.push({ id: 'no-shows', severity: 'warning', title: 'No-shows are up', detail: `${outcomes.recentNoShow} customers did not turn up in the last 7 days. Reminders may need to go out earlier.`, link: '/reports/appointments-no-shows' });
   }
 
   const totals = sumNow(nowRows);
@@ -233,8 +236,21 @@ export async function buildAlerts(tx: Tx, auth: AuthContext, orgId: string, bran
   }
   if (hasPermission(auth, 'attendance.manage')) {
     const broken = await tx.selectFrom('organizationIntegrations').select(['displayName']).where('organizationId', '=', orgId).where('kind', '=', 'biometric').where('status', '=', 'error').execute();
-    for (const b of broken) alerts.push({ id: `device-${b.displayName}`, severity: 'warning', title: `${b.displayName} is not connected`, detail: 'Attendance is not updating. Bookings are not affected.', link: '/settings/connections' });
+    for (const b of broken) alerts.push({ id: `device-${b.displayName}`, severity: 'warning', title: `${b.displayName} is not connected`, detail: 'Attendance is not updating. Bookings are not affected.', link: '/settings?tab=connections' });
   }
+  // Requests from team members waiting for an answer: time changes (front desk) and leave (managers).
+  const canMove = hasPermission(auth, 'appointments.update');
+  const canLeave = hasPermission(auth, 'staff.schedule');
+  if (canMove || canLeave) {
+    const moves = canMove ? await tx.selectFrom('appointmentChangeRequests').select((eb) => eb.fn.countAll<number>().as('n')).where('organizationId', '=', orgId).where('branchId', 'in', branches.length ? branches : [NONE]).where('status', '=', 'pending').executeTakeFirstOrThrow() : { n: 0 };
+    const leaves = canLeave ? await tx.selectFrom('staffLeaves as l').innerJoin('staff as s', 's.id', 'l.staffId').select((eb) => eb.fn.countAll<number>().as('n')).where('l.organizationId', '=', orgId).where('s.branchId', 'in', branches.length ? branches : [NONE]).where('l.status', '=', 'pending').executeTakeFirstOrThrow() : { n: 0 };
+    const total = Number(moves.n) + Number(leaves.n);
+    if (total > 0) {
+      const parts = [Number(moves.n) > 0 ? `${moves.n} to move ${Number(moves.n) === 1 ? 'an appointment' : 'appointments'}` : null, Number(leaves.n) > 0 ? `${leaves.n} for leave` : null].filter(Boolean).join(' and ');
+      alerts.push({ id: 'team-requests', severity: 'warning', title: `${total} ${total === 1 ? 'request' : 'requests'} from the team ${total === 1 ? 'is' : 'are'} waiting`, detail: `${parts[0]!.toUpperCase()}${parts.slice(1)}. Approve or decline on the Front desk.`, link: '/desk' });
+    }
+  }
+
   const order = { critical: 0, warning: 1, info: 2 } as const;
   return alerts.sort((a, b) => order[a.severity] - order[b.severity]);
 }
@@ -281,7 +297,8 @@ export async function ownerDashboard(tx: Tx, auth: AuthContext, orgId: string, q
     .select([
       sql<number>`count(*) filter (where status not in ('cancelled','no_show','waiting'))`.as('total'),
       sql<number>`count(*) filter (where status = 'completed')`.as('completed'),
-      sql<number>`count(*) filter (where status in ('scheduled','confirmed','checked_in','in_service','waiting'))`.as('pending'),
+      // Walk-ins still waiting in the queue are not appointments yet (the live "Waiting" figure counts them).
+      sql<number>`count(*) filter (where status in ('scheduled','confirmed','checked_in','in_service'))`.as('pending'),
       sql<number>`count(*) filter (where status = 'cancelled')`.as('cancelled'),
       sql<number>`count(*) filter (where status = 'no_show')`.as('noShow'),
     ])
@@ -290,17 +307,23 @@ export async function ownerDashboard(tx: Tx, auth: AuthContext, orgId: string, q
     .where('localDate', '=', today)
     .executeTakeFirstOrThrow();
 
-  const customerCounts = await tx
-    .selectFrom('customers as c')
-    .leftJoin('customerStats as cs', 'cs.customerId', 'c.id')
-    .select([
-      sql<number>`count(*) filter (where c.status = 'active')`.as('active'),
-      sql<number>`count(*) filter (where c.status = 'active' and ${sql.ref('c.registered_at')} >= ${new Date(Date.parse(`${range.from}T00:00:00Z`) - 86400_000)} and (c.registered_at at time zone ${org.timezone}::text)::date between ${range.from}::date and ${range.to}::date)`.as('newCustomers'),
-      sql<number>`count(*) filter (where c.status = 'active' and cs.visit_count > 0 and coalesce(cs.last_visit_at, c.registered_at) < now() - interval '60 days')`.as('inactive'),
-      sql<number>`coalesce(percentile_cont(0.9) within group (order by cs.lifetime_spend) filter (where cs.lifetime_spend > 0), 0)`.as('p90'),
-    ])
-    .where('c.organizationId', '=', orgId)
-    .executeTakeFirstOrThrow();
+  // Customers of the branch shown (or of the login's branches), with their numbers counted there.
+  const scope = customerScope(auth, q.branchId);
+  const cm = customerMetrics(scope);
+  const per = sql`(select c.id, c.full_name, c.status, c.registered_at, c.registered_branch_id, ${cm.visits} as visit_count, ${cm.spend} as lifetime_spend, ${cm.lastVisit} as last_visit_at,
+                          ${customerFavourite('service', scope)} as favorite_service, ${customerFavourite('staff', scope)} as favorite_staff
+                     from customers c left join customer_stats cs on cs.customer_id = c.id
+                    where c.organization_id = ${orgId} and ${scope ? customerInBranches(scope) : sql`true`})`;
+  const customerCounts = (
+    await sql<{ active: number; newCustomers: number; inactive: number; p90: number }>`
+      select count(*) filter (where c.status = 'active') as active,
+             count(*) filter (where c.status = 'active' and c.registered_at >= ${new Date(Date.parse(`${range.from}T00:00:00Z`) - 86400_000)}
+                              and (c.registered_at at time zone ${org.timezone}::text)::date between ${range.from}::date and ${range.to}::date
+                              and (${!scope} or c.registered_branch_id = any(${scope ?? []}::uuid[]))) as "newCustomers",
+             count(*) filter (where c.status = 'active' and c.visit_count > 0 and coalesce(c.last_visit_at, c.registered_at) < now() - interval '60 days') as inactive,
+             coalesce(percentile_cont(0.9) within group (order by c.lifetime_spend) filter (where c.lifetime_spend > 0), 0) as p90
+        from ${per} c`.execute(tx)
+  ).rows[0]!;
   const served = await tx
     .selectFrom('invoices as i')
     .select([
@@ -313,13 +336,9 @@ export async function ownerDashboard(tx: Tx, auth: AuthContext, orgId: string, q
     .where('i.invoiceDate', '>=', range.from)
     .where('i.invoiceDate', '<=', range.to)
     .executeTakeFirstOrThrow();
-  const highValue = await tx
-    .selectFrom('customerStats')
-    .select((eb) => eb.fn.countAll<number>().as('n'))
-    .where('organizationId', '=', orgId)
-    .where('lifetimeSpend', '>', 0)
-    .where('lifetimeSpend', '>=', Math.round(Number(customerCounts.p90)))
-    .executeTakeFirstOrThrow();
+  const highValue = (
+    await sql<{ n: number }>`select count(*) as n from ${per} c where c.status = 'active' and c.lifetime_spend > 0 and c.lifetime_spend >= ${Math.round(Number(customerCounts.p90))}`.execute(tx)
+  ).rows[0]!;
 
   const schedule = await tx
     .selectFrom('appointments as a')
@@ -342,18 +361,12 @@ export async function ownerDashboard(tx: Tx, auth: AuthContext, orgId: string, q
     .limit(12)
     .execute();
 
-  const topCustomers = await tx
-    .selectFrom('customerStats as cs')
-    .innerJoin('customers as c', 'c.id', 'cs.customerId')
-    .leftJoin('services as fs', 'fs.id', 'cs.favoriteServiceId')
-    .leftJoin('staff as fst', 'fst.id', 'cs.favoriteStaffId')
-    .select(['c.id', 'c.fullName', 'cs.visitCount', 'cs.lifetimeSpend', 'cs.lastVisitAt', 'fs.name as favoriteService', 'fst.displayName as favoriteStaff'])
-    .where('cs.organizationId', '=', orgId)
-    .where('c.status', '=', 'active')
-    .where('cs.lifetimeSpend', '>', 0)
-    .orderBy('cs.lifetimeSpend', 'desc')
-    .limit(5)
-    .execute();
+  const topCustomers = (
+    await sql<{ id: string; fullName: string; visitCount: number; lifetimeSpend: number; lastVisitAt: Date | null; favoriteService: string | null; favoriteStaff: string | null }>`
+      select c.id, c.full_name as "fullName", c.visit_count as "visitCount", c.lifetime_spend as "lifetimeSpend", c.last_visit_at as "lastVisitAt",
+             c.favorite_service as "favoriteService", c.favorite_staff as "favoriteStaff"
+        from ${per} c where c.status = 'active' and c.lifetime_spend > 0 order by c.lifetime_spend desc limit 5`.execute(tx)
+  ).rows.map((c) => ({ ...c, visitCount: Number(c.visitCount), lifetimeSpend: Number(c.lifetimeSpend), lastVisitAt: c.lastVisitAt ? new Date(c.lastVisitAt) : null }));
 
   const t = sumNow(nowRows);
   const alerts = await buildAlerts(tx, auth, orgId, branches, org.timezone, org.currency, nowRows);
@@ -380,7 +393,7 @@ export async function ownerDashboard(tx: Tx, auth: AuthContext, orgId: string, q
       returning: Number(served.returning),
       totalActive: Number(customerCounts.active),
       inactive60Days: Number(customerCounts.inactive),
-      highValue: { count: highValue.n, threshold: Math.round(Number(customerCounts.p90)) },
+      highValue: { count: Number(highValue.n), threshold: Math.round(Number(customerCounts.p90)) },
       repeatRatePercent: retention,
     },
     staff: { total: t.staffTotal, present: t.staffTotal - t.staffAbsent - t.staffOnLeave - nowRows.reduce((a, r) => a + r.staff.filter((s) => s.state === 'off').length, 0), absent: t.staffAbsent, onLeave: t.staffOnLeave, busy: t.staffServing, available: t.staffAvailable },

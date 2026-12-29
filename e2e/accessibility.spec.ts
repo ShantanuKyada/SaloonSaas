@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { USERS, apiAs, arrangeBooking, signInAs } from './helpers';
+import { USERS, apiAs, arrangeBooking, dateInDays, signInAs } from './helpers';
 
 // Automated WCAG 2.1 A/AA checks (axe-core) on the screens people use every day, in light and dark themes.
 // Automated checks find roughly a third of accessibility problems; keyboard and screen-reader use are covered in
@@ -19,12 +19,14 @@ const SCREENS: Array<{ name: string; user: string; path: string; ready: (page: P
   { name: 'services', user: USERS.owner, path: '/services', ready: async (p) => { await expect(p.getByRole('row').nth(1)).toBeVisible(); } },
   { name: 'team', user: USERS.owner, path: '/staff', ready: async (p) => { await expect(p.getByRole('row').nth(1)).toBeVisible(); } },
   { name: 'service assignment grid', user: USERS.owner, path: '/staff/mapping', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Assign services' })).toBeVisible(); } },
-  { name: 'reports', user: USERS.owner, path: '/reports/revenue-daily', ready: async (p) => { await p.getByRole('button', { name: 'Last month' }).click(); await expect(p.getByRole('table')).toBeVisible(); } },
+  // A range that always has data (on the 1st of a month "this month" is still empty).
+  { name: 'reports', user: USERS.owner, path: `/reports/revenue-daily?from=${dateInDays(-60)}&to=${dateInDays(0)}`, ready: async (p) => { await expect(p.getByRole('table')).toBeVisible(); } },
   { name: 'settings', user: USERS.owner, path: '/settings?tab=booking', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Settings' })).toBeVisible(); } },
-  { name: 'platform (developer)', user: USERS.platform, path: '/platform', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Platform' })).toBeVisible(); } },
-  { name: 'screen releases (developer)', user: USERS.platform, path: '/platform', ready: async (p) => { await p.getByRole('tab', { name: 'Screen releases' }).click(); await expect(p.getByRole('heading', { name: 'Screen releases' })).toBeVisible(); } },
+  { name: 'screen releases (developer)', user: USERS.platform, path: '/platform/screens', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Screen releases' })).toBeVisible(); } },
   { name: 'account security', user: USERS.owner, path: '/security', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Account security' })).toBeVisible(); } },
   { name: 'users and roles', user: USERS.owner, path: '/users', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Users and roles' })).toBeVisible(); } },
+  { name: 'platform dashboard', user: USERS.platform, path: '/platform', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible(); } },
+  { name: 'platform salons', user: USERS.platform, path: '/platform/salons', ready: async (p) => { await expect(p.getByRole('row').nth(1)).toBeVisible(); } },
   { name: 'my day (phone)', user: USERS.stylist, path: '/my-day', ready: async (p) => { await expect(p.getByRole('heading', { name: /Good (morning|afternoon|evening)/ })).toBeVisible(); } },
   { name: 'online booking', user: '', path: '/book/glow', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Glow Salon Group' })).toBeVisible(); } },
 ];
@@ -38,7 +40,7 @@ for (const theme of ['light', 'dark'] as const) {
   test.describe(`Accessibility, ${theme} theme`, () => {
     for (const screen of SCREENS) {
       test(`${screen.name} has no WCAG A/AA violations`, async ({ page }) => {
-        await page.addInitScript((t) => { try { localStorage.setItem('salonos:theme', t); } catch { /* storage unavailable */ } }, theme);
+        await page.addInitScript((t) => { try { localStorage.setItem('ams:theme', t); } catch { /* storage unavailable */ } }, theme);
         if (screen.user) await signInAs(page, screen.user, screen.path);
         else await page.goto(screen.path);
         await screen.ready(page);

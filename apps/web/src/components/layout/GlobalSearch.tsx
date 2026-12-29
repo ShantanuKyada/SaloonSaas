@@ -6,7 +6,7 @@ import { Dialog } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '@/lib/api';
-import { useCan } from '@/lib/auth';
+import { useCan, useScreen } from '@/lib/auth';
 import { useBranch } from '@/lib/branch';
 import { fmtDateTime, relativeDays } from '@/lib/format';
 import { useDebounced } from '@/lib/hooks';
@@ -30,6 +30,7 @@ const itemClass = 'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5
 export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const navigate = useNavigate();
   const can = useCan();
+  const shown = useScreen();
   const { timezone } = useBranch();
   const quick = useQuickActions();
   const [text, setText] = useState('');
@@ -59,10 +60,10 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
 
   const actions: Array<{ label: string; icon: ReactNode; run: () => void; show: boolean; keys: string }> = [
     { label: 'New appointment', icon: <CalendarPlus className="size-4" />, run: () => quick.newAppointment(), show: can('appointments.create'), keys: 'N' },
-    { label: 'Walk-in', icon: <DoorOpen className="size-4" />, run: () => quick.walkIn(), show: can('walkins.manage'), keys: 'W' },
+    { label: 'Walk-in', icon: <DoorOpen className="size-4" />, run: () => quick.walkIn(), show: (can('walkins.manage') && shown('walk_ins')), keys: 'W' },
     { label: 'Add customer', icon: <UserPlus className="size-4" />, run: () => quick.newCustomer(), show: can('customers.create'), keys: '' },
-    { label: 'Create bill', icon: <Receipt className="size-4" />, run: () => navigate('/billing/new'), show: can('billing.create'), keys: 'B' },
-    { label: 'Collect payment', icon: <Wallet className="size-4" />, run: () => navigate('/billing/collect'), show: can('payments.collect'), keys: 'P' },
+    { label: 'Create bill', icon: <Receipt className="size-4" />, run: () => navigate('/billing/new'), show: (can('billing.create') && shown('new_bill')), keys: 'B' },
+    { label: 'Collect payment', icon: <Wallet className="size-4" />, run: () => navigate('/billing/collect'), show: (can('payments.collect') && shown('collect_payment')), keys: 'P' },
     { label: "Today's schedule", icon: <CalendarDays className="size-4" />, run: () => navigate('/appointments/calendar'), show: can('appointments.view'), keys: '' },
   ];
 
@@ -126,12 +127,12 @@ export function GlobalSearch({ open, onOpenChange }: { open: boolean; onOpenChan
                         <Button size="sm" variant="outline" icon={<Users className="size-4" />} onClick={() => go(`/customers/${c.id}`)}>
                           View history
                         </Button>
-                        {can('billing.create') && (
+                        {(can('billing.create') && shown('new_bill')) && (
                           <Button size="sm" variant="outline" icon={<Receipt className="size-4" />} onClick={() => go(`/billing/new?customerId=${c.id}`)}>
                             Create bill
                           </Button>
                         )}
-                        {can('payments.collect') && c.outstanding > 0 && (
+                        {(can('payments.collect') && shown('collect_payment')) && c.outstanding > 0 && (
                           <Button size="sm" variant="outline" icon={<Wallet className="size-4" />} onClick={() => go(`/billing/collect?customerId=${c.id}`)}>
                             Collect payment
                           </Button>

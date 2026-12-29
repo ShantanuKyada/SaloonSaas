@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Web image: the built single-page app served by nginx, which also proxies /api to the API.
-#   docker build -f deploy/Dockerfile.web -t salonos-web .
+#   docker build -f deploy/Dockerfile.web -t ams-web .
 
 ARG NODE_VERSION=24
 
@@ -15,7 +15,7 @@ COPY packages/shared packages/shared
 COPY apps/web apps/web
 RUN npm run build -w @salon/shared && npm run build -w @salon/web
 
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 COPY deploy/nginx/web.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /repo/apps/web/dist /usr/share/nginx/html

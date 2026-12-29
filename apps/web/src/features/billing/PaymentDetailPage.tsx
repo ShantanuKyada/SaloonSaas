@@ -1,4 +1,4 @@
-import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentDto } from '@salon/shared';
+import { BRAND, PAYMENT_METHOD_LABELS, PAYMENT_METHODS, type PaymentDto } from '@salon/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, CheckCircle2, Printer, Undo2 } from 'lucide-react';
 import { useState } from 'react';
@@ -62,6 +62,7 @@ export function Component() {
         {p.refunds.length > 0 && <div className="mt-3 border-t border-line pt-3"><h3 className="mb-1.5 text-sm font-semibold">Refunds</h3><ul className="space-y-1 text-sm">{p.refunds.map((r) => <li key={r.id} className="flex justify-between"><span>{r.refundNumber} <span className="text-muted">· {r.reason}</span></span><Money value={r.amount} /></li>)}</ul></div>}
         <p className="mt-4 flex justify-between border-t border-line pt-3 text-sm"><span className="text-muted">Customer’s balance after this</span><span className="font-semibold tabular-nums">{p.customerBalanceAfter > 0 ? <><Money value={p.customerBalanceAfter} /> pending</> : p.customerBalanceAfter < 0 ? <><Money value={-p.customerBalanceAfter} /> advance</> : 'Nothing pending'}</span></p>
         <p className="mt-4 text-center text-xs text-muted">{p.organization.receiptFooter ?? 'Thank you!'}</p>
+        <p className="mt-1 text-center text-[10px] text-muted">{BRAND.poweredBy}</p>
         {p.status === 'void' && <p className="mt-2 text-center"><Badge tone="danger">Cancelled</Badge></p>}
       </Card>
       {p.status === 'completed' && (

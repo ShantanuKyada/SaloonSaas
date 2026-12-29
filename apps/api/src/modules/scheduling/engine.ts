@@ -190,14 +190,21 @@ export function computeAvailability(input: EngineInput): { staff: StaffResult[];
     return { ...base, state: 'busy', label: nextFreeAt ? `Free at ${input.formatTime(nextFreeAt)}` : 'Not available', nextFreeAt, slots };
   });
 
-  // Preferred staff first, then available, then by name — the order the booking screen shows.
-  const rank: Record<StaffAvailabilityState, number> = { available: 0, busy: 1, blocked: 2, outside_hours: 3, on_leave: 4, not_working: 5, not_qualified: 6 };
-  results.sort((a, b) => Number(b.isPreferred) - Number(a.isPreferred) || rank[a.state] - rank[b.state] || a.displayName.localeCompare(b.displayName));
+  sortStaffResults(results);
+  return { staff: results, slots: slotsByTime(results) };
+}
 
+/** Preferred staff first, then available, then by name — the order the booking screen shows. */
+export function sortStaffResults(results: StaffResult[]): StaffResult[] {
+  const rank: Record<StaffAvailabilityState, number> = { available: 0, busy: 1, blocked: 2, outside_hours: 3, on_leave: 4, not_working: 5, not_qualified: 6 };
+  return results.sort((a, b) => Number(b.isPreferred) - Number(a.isPreferred) || rank[a.state] - rank[b.state] || a.displayName.localeCompare(b.displayName));
+}
+
+/** Every bookable start time with the people free then. */
+export function slotsByTime(results: StaffResult[]): Array<{ startAt: number; staffIds: string[] }> {
   const slotMap = new Map<number, string[]>();
   for (const r of results) for (const s of r.slots) slotMap.set(s, [...(slotMap.get(s) ?? []), r.staffId]);
-  const slots = [...slotMap.entries()].sort((a, b) => a[0] - b[0]).map(([startAt, staffIds]) => ({ startAt, staffIds }));
-  return { staff: results, slots };
+  return [...slotMap.entries()].sort((a, b) => a[0] - b[0]).map(([startAt, staffIds]) => ({ startAt, staffIds }));
 }
 
 export interface BookingCheck {

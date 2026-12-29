@@ -1,3 +1,7 @@
+import type { SubscriptionInfo } from './subscription.js';
+import type { CustomValues } from './custom-fields.js';
+import type { ThemeMode } from './theme.js';
+import type { Industry, WordingKey } from './wording.js';
 // Response DTOs returned by the API. Money is minor units; instants are ISO-8601 UTC strings; dates are YYYY-MM-DD.
 import type {
   AppointmentSource,
@@ -37,8 +41,20 @@ export interface OrganizationSummary {
   timezone: string;
   country: string;
   taxLabel: string;
+  /** The uploaded logo and favicon (addresses on this API), or null for the product's own. */
   logoUrl: string | null;
+  faviconUrl: string | null;
+  /** Which industry's words the app uses for this business (see INDUSTRY_PRESETS). */
+  industry: Industry;
+  /** The words this business changed itself; `wordingFor(industry, wording)` gives the full set. */
+  wording: Partial<Record<WordingKey, string>>;
+  /** The brand colour (null: the product's), and light, dark or the device's setting for anyone who has not picked one in the app. */
+  theme: { primary: string | null; mode: ThemeMode };
   onboardingCompleted: boolean;
+  /** Features the platform has switched off for this salon (see FEATURES). */
+  disabledFeatures: string[];
+  /** Free trial or paid, and when it ends. */
+  subscription: SubscriptionInfo;
 }
 
 export interface SessionUser {
@@ -54,12 +70,17 @@ export interface SessionUser {
   branches: BranchSummary[];
   staffId: string | null;
   mustChangePassword: boolean;
+  /** A platform administrator working inside this salon (support mode): every action is recorded under their name. */
+  support: { organizationName: string; expiresAt: string } | null;
+  /** Screens the platform has hidden from this person's role in this salon (see SCREENS). */
+  hiddenScreens: string[];
   twoFactor: TwoFactorState;
-  /** The platform administrator is the developer: every screen is open to them, finished or not. */
+  /**
+   * The platform administrator is the developer: every screen is open to them, finished or not, including while they work
+   * inside a salon in support mode.
+   */
   developer: boolean;
-  /** Set while a developer is working inside a salon (`organization` and the role then describe that salon). */
-  actingAs: { id: string; name: string; code: string } | null;
-  /** Screens still in development. Everyone but a developer is kept away from these; developers see them marked. */
+  /** Screens still in development (see screen-releases). Everyone but a developer is kept away from these; developers see them marked. */
   developmentScreens: ScreenKey[];
   preferences: {
     staffCanViewCustomerPhone: boolean;
@@ -151,6 +172,8 @@ export interface CustomerDetail {
   referredBy: { id: string; fullName: string } | null;
   notes: string | null;
   tags: string[];
+  /** Answers to the business's own client questions, by field key. */
+  customValues: CustomValues;
   creditLimit: number | null;
   marketingConsent: boolean;
   marketingConsentAt: string | null;
@@ -212,11 +235,21 @@ export interface ServiceDto {
   allBranches: boolean;
   branches: Array<{ branchId: string; priceOverride: number | null }>;
   expertiseIds: string[];
+  /** The kind of chair or station the service needs (null: none). */
+  resourceTypeId: string | null;
   onlineBookable: boolean;
   sortOrder: number;
   status: string;
   qualifiedStaffCount: number;
   bookingsLast30Days?: number;
+}
+
+/** A kind of chair or station, how many each branch has (missing: no limit) and the services that need it. */
+export interface ResourceTypeDto {
+  id: string;
+  name: string;
+  quantities: Array<{ branchId: string; quantity: number }>;
+  serviceIds: string[];
 }
 
 export interface StaffListItem {
@@ -293,6 +326,44 @@ export interface AppointmentItemDto {
   price: number;
   status: string;
   customerPackageItemId: string | null;
+  /** Paid by a package bought at this visit (sold on its bill). */
+  buyPackageId: string | null;
+  buyPackageName: string | null;
+}
+
+/** A team member's request to move one of their appointments, as both they and the front desk see it. */
+export interface ChangeRequestDto {
+  id: string;
+  appointmentId: string;
+  bookingNumber: string;
+  branchId: string;
+  branchName: string;
+  staffId: string;
+  staffName: string;
+  customerName: string;
+  services: string;
+  appointmentStatus: AppointmentStatus;
+  status: 'pending' | 'approved' | 'declined' | 'cancelled';
+  currentStartAt: string;
+  proposedStartAt: string;
+  reason: string | null;
+  requestedByName: string;
+  decidedByName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+}
+
+/** One day of a team member's own schedule. Times are HH:mm in the branch's time zone. */
+export interface MyScheduleDay {
+  date: string;
+  status: 'working' | 'day_off' | 'leave' | 'half_leave' | 'holiday' | 'branch_closed';
+  hours: Array<{ start: string; end: string }>;
+  breaks: Array<{ start: string; end: string; label: string }>;
+  blocks: Array<{ start: string; end: string; reason: string }>;
+  leaveType: string | null;
+  holiday: string | null;
+  appointments: number;
 }
 
 export interface AppointmentDto {
@@ -312,6 +383,8 @@ export interface AppointmentDto {
   items: AppointmentItemDto[];
   notes: string | null;
   internalNotes: string | null;
+  /** Answers to the business's own appointment questions, by field key. */
+  customValues: CustomValues;
   arrivedAt: string | null;
   checkedInAt: string | null;
   serviceStartedAt: string | null;
@@ -326,6 +399,25 @@ export interface AppointmentDto {
   version: number;
   createdAt: string;
   createdByName: string | null;
+  /** Set when the booking repeats every few weeks. */
+  series: AppointmentSeriesInfo | null;
+}
+
+export interface AppointmentSeriesInfo {
+  id: string;
+  everyWeeks: number;
+  /** This visit's place among the series' visits that are not cancelled (null when this one is cancelled). */
+  position: number | null;
+  count: number;
+  /** Visits after this one that are still to come (what "cancel this and the later ones" would also cancel). */
+  later: number;
+}
+
+/** What repeating a booking did: the visits booked and the dates nobody could do. */
+export interface RepeatResultDto {
+  seriesId: string;
+  booked: Array<{ id: string; startAt: string; staffNames: string[]; staffChanged: boolean }>;
+  skipped: Array<{ startAt: string; reason: string }>;
 }
 
 export interface AppointmentSummary {
@@ -530,11 +622,68 @@ export interface CustomerPackageDto {
   id: string;
   packageId: string;
   packageName: string;
+  /** A membership's free services are used like a package's sessions. */
+  kind: 'package' | 'membership';
   purchasedAt: string;
+  /** When it can be used: a renewal starts when the current membership ends. */
+  startsAt: string;
   expiresAt: string;
   status: string;
   pricePaid: number;
   items: Array<{ id: string; serviceId: string; serviceName: string; quantityTotal: number; quantityUsed: number; remaining: number }>;
+}
+
+// ───────────── Memberships ─────────────
+export interface MembershipPlanDto {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  price: number;
+  taxRateBp: number | null;
+  months: number;
+  validityDays: number;
+  /** Member discount on services (basis points); null when there is none. */
+  discountBp: number | null;
+  memberOfferId: string | null;
+  items: Array<{ serviceId: string; serviceName: string; quantity: number; servicePrice: number }>;
+  rewards: Array<{ id: string; spendThreshold: number; serviceId: string; serviceName: string; quantity: number }>;
+  allBranches: boolean;
+  branchIds: string[];
+  saleLimitTotal: number | null;
+  soldCount: number;
+  status: 'active' | 'inactive' | 'archived';
+  activeMembers: number;
+}
+
+export interface MemberRowDto {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  planId: string;
+  planName: string;
+  startsAt: string;
+  expiresAt: string;
+  /** current: running now; renewal: bought ahead, starts later; ended / cancelled. */
+  state: 'current' | 'renewal' | 'ended' | 'cancelled';
+  spend: number;
+}
+
+/** A customer's running membership: what it gives them and what they have used. */
+export interface CustomerMembershipDto {
+  id: string;
+  planId: string;
+  planName: string;
+  startsAt: string;
+  expiresAt: string;
+  discountBp: number | null;
+  /** Billed during this membership (memberships and packages bought are not counted). */
+  spend: number;
+  freeServices: Array<{ id: string; serviceId: string; serviceName: string; total: number; remaining: number }>;
+  rewards: Array<{ spendThreshold: number; serviceName: string; quantity: number; unlocked: boolean }>;
+  nextReward: { spendThreshold: number; serviceName: string; quantity: number; toGo: number } | null;
+  renewal: { planName: string; startsAt: string; expiresAt: string } | null;
 }
 
 // ───────────── Notifications ─────────────
@@ -603,6 +752,8 @@ export interface SalonNow {
     label: string;
     currentAppointmentId: string | null;
     nextAt: string | null;
+    /** When free: until when (their next booking, or the end of their working day / the salon's closing, whichever is first). */
+    freeUntil?: string | null;
   }>;
 }
 

@@ -5,6 +5,7 @@ import { createRouter } from '../../core/router.js';
 import { loadBranch, loadSettings } from '../../core/validation.js';
 import type { Tx } from '../../db/tenant.js';
 import type { AuthContext } from '../../core/auth-context.js';
+import { applyPlaceLimits, loadPlaceLimits } from './capacity.js';
 import { computeAvailability } from './engine.js';
 import { effectiveBuffer, loadDayContext, loadServicesForBranch, loadStaffDays } from './loader.js';
 import type { AvailabilityQuery } from '@salon/shared';
@@ -51,10 +52,28 @@ export async function computeDayAvailability(tx: Tx, orgId: string, query: Avail
     formatTime: fmt,
   });
 
+  // Chairs and stations: drop the times when a needed one is full. Each person does the services back to back, each
+  // followed by its cleaning time, exactly as the booking will be made.
+  const dayStart = DateTime.fromISO(query.date, { zone: branch.timezone }).startOf('day').toMillis();
+  const limits = await loadPlaceLimits(tx, { orgId, branchId: branch.id, typeIds: orderedServices.map((s) => s.resourceTypeId), window: { start: dayStart, end: dayStart + 36 * 3_600_000 }, excludeAppointmentId: query.excludeAppointmentId });
+  applyPlaceLimits(
+    result,
+    limits,
+    (staffId) => {
+      let offset = 0;
+      return orderedServices.map((s) => {
+        const minutes = (load.terms.get(staffId)?.get(s.id)?.durationMinutes ?? s.durationMinutes) + effectiveBuffer([s], settings);
+        const step = { typeId: s.resourceTypeId, offsetMinutes: offset, minutes };
+        offset += minutes;
+        return step;
+      });
+    },
+    { requestedStart: query.startAt ? new Date(query.startAt).getTime() : undefined, now: Date.now(), slotIntervalMinutes: settings.slotIntervalMinutes, formatTime: fmt },
+  );
+
   const iso = (ms: number) => new Date(ms).toISOString();
   // Times past the booking window are never offered, so the screen cannot propose something the server will refuse.
   const latest = Date.now() + settings.maxAdvanceBookingDays * 86_400_000;
-  const dayStart = DateTime.fromISO(query.date, { zone: branch.timezone }).startOf('day').toMillis();
   const beyondWindow = dayStart > latest;
   const withinWindow = (ms: number) => ms <= latest;
   return {

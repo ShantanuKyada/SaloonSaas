@@ -7,7 +7,7 @@ import type { Tx } from '../../db/tenant.js';
 import { loadAttendanceDays, recomputeBranch } from '../attendance/service.js';
 import { loadServiceDemand, loadStaffMetrics } from '../analytics/metrics.js';
 import { ledgerStatement, outstandingCustomers, outstandingInvoices, outstandingSummary } from '../collections/service.js';
-import { maskContact } from '../customers/service.js';
+import { customerFavourite, customerInBranches, customerMetrics, customerScope, maskContact } from '../customers/service.js';
 import { loadBranch } from '../../core/validation.js';
 
 export type ColumnType = 'text' | 'number' | 'money' | 'percent' | 'date' | 'datetime' | 'minutes';
@@ -42,6 +42,8 @@ export interface ReportDefinition {
   group: 'Appointments' | 'Revenue' | 'Customers' | 'Pending payments & collections' | 'Staff';
   description: string;
   permissions: Permission[];
+  /** Compares branches: only listed for people who can see more than one branch. */
+  multiBranchOnly?: boolean;
   run: (ctx: ReportContext) => Promise<ReportResult>;
 }
 
@@ -162,6 +164,7 @@ export const REPORTS: ReportDefinition[] = [
     title: 'Appointments by branch',
     group: 'Appointments',
     description: 'Bookings and outcomes for each branch.',
+    multiBranchOnly: true,
     permissions: ['reports.operations'],
     run: async (c) => {
       const rows = await apptFilters(c)(c.tx.selectFrom('appointments as a').innerJoin('branches as b', 'b.id', 'a.branchId')).select(['b.name as branch', ...apptAggregates]).groupBy(['b.id', 'b.name']).orderBy('b.name').execute();
@@ -222,6 +225,7 @@ export const REPORTS: ReportDefinition[] = [
     title: 'Revenue by branch',
     group: 'Revenue',
     description: 'Billing and average bill for each branch.',
+    multiBranchOnly: true,
     permissions: ['reports.financial'],
     run: async (c) => {
       const rows = await invoiceFilters(c)(c.tx.selectFrom('invoices as i').innerJoin('branches as b', 'b.id', 'i.branchId'))
@@ -256,6 +260,9 @@ export const REPORTS: ReportDefinition[] = [
     permissions: ['reports.operations'],
     run: async (c) => {
       let base = c.tx.selectFrom('customers as cu').leftJoin('branches as b', 'b.id', 'cu.registeredBranchId').where('cu.organizationId', '=', c.orgId).where('cu.status', '!=', 'archived');
+      // Joined at the branch asked for, or at the login's own branches.
+      const scope = customerScope(c.auth, c.q.branchId);
+      if (scope) base = base.where('cu.registeredBranchId', 'in', scope);
       for (const cond of localDateConditionsTz('cu.registered_at', c.org.timezone, c.q.from, c.q.to)) base = base.where(cond);
       const { total } = await base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow();
       const rows = await base.select(['cu.customerCode', 'cu.fullName', 'cu.mobile', 'cu.source', 'cu.registeredAt', 'b.name as branch']).orderBy('cu.registeredAt', 'desc').limit(c.limit).offset(c.offset).execute();
@@ -302,24 +309,28 @@ export const REPORTS: ReportDefinition[] = [
     description: 'Customers who have not visited for a while (choose how many days).',
     permissions: ['reports.operations'],
     run: async (c) => {
-      const base = c.tx
+      // Counted at the branch asked for, or at the login's own branches: "not seen here for 90 days".
+      const scope = customerScope(c.auth, c.q.branchId);
+      const m = customerMetrics(scope, 'cu');
+      let base = c.tx
         .selectFrom('customers as cu')
         .innerJoin('customerStats as cs', 'cs.customerId', 'cu.id')
         .leftJoin('customerAccounts as ca', 'ca.customerId', 'cu.id')
         .where('cu.organizationId', '=', c.orgId)
         .where('cu.status', '=', 'active')
-        .where('cs.visitCount', '>', 0)
-        .where(sql<boolean>`cs.last_visit_at < now() - make_interval(days => ${c.q.inactiveDays})`);
+        .where(sql<boolean>`${m.visits} > 0`)
+        .where(sql<boolean>`${m.lastVisit} < now() - make_interval(days => ${c.q.inactiveDays})`);
+      if (scope) base = base.where(customerInBranches(scope, 'cu'));
       const { total } = await base.select((eb) => eb.fn.countAll<number>().as('total')).executeTakeFirstOrThrow();
       const rows = await base
-        .select(['cu.customerCode', 'cu.fullName', 'cu.mobile', 'cu.marketingConsent', 'cs.lastVisitAt', 'cs.visitCount', 'cs.lifetimeSpend', sql<number>`greatest(coalesce(ca.balance, 0), 0)`.as('outstanding'), sql<number>`extract(day from now() - cs.last_visit_at)::int`.as('daysSince')])
-        .orderBy('cs.lifetimeSpend', 'desc')
+        .select(['cu.customerCode', 'cu.fullName', 'cu.mobile', 'cu.marketingConsent', m.lastVisit.as('lastVisitAt'), m.visits.as('visitCount'), m.spend.as('lifetimeSpend'), m.outstanding.as('outstanding'), sql<number>`extract(day from now() - ${m.lastVisit})::int`.as('daysSince')])
+        .orderBy(m.spend, 'desc')
         .limit(c.limit)
         .offset(c.offset)
         .execute();
       return {
         columns: [col('customerCode', 'Code'), col('fullName', 'Name'), col('mobile', 'Mobile'), col('lastVisitAt', 'Last visit', 'date'), col('daysSince', 'Days since', 'number'), col('visitCount', 'Visits', 'number'), col('lifetimeSpend', 'Lifetime spend', 'money'), col('outstanding', 'Pending payment', 'money'), col('marketingConsent', 'OK to send offers')],
-        rows: rows.map((r) => maskContact({ ...r, lastVisitAt: r.lastVisitAt?.toISOString().slice(0, 10) ?? null, daysSince: n(r.daysSince), outstanding: n(r.outstanding), marketingConsent: r.marketingConsent ? 'Yes' : 'No' }, c.contactVisible)),
+        rows: rows.map((r) => maskContact({ ...r, lastVisitAt: r.lastVisitAt ? new Date(r.lastVisitAt).toISOString().slice(0, 10) : null, daysSince: n(r.daysSince), visitCount: n(r.visitCount), lifetimeSpend: n(r.lifetimeSpend), outstanding: n(r.outstanding), marketingConsent: r.marketingConsent ? 'Yes' : 'No' }, c.contactVisible)),
         total: n(total),
         note: `No visit for at least ${c.q.inactiveDays} days.`,
       };
@@ -332,18 +343,24 @@ export const REPORTS: ReportDefinition[] = [
     description: 'Top customers by lifetime spend.',
     permissions: ['reports.operations', 'reports.financial'],
     run: async (c) => {
-      const rows = await c.tx
+      // Spend and favourites at the branch asked for, or at the login's own branches.
+      const scope = customerScope(c.auth, c.q.branchId);
+      const m = customerMetrics(scope, 'cu');
+      const favourite = (what: 'service' | 'staff') => customerFavourite(what, scope, 'cu');
+      let base = c.tx
         .selectFrom('customerStats as cs')
         .innerJoin('customers as cu', 'cu.id', 'cs.customerId')
-        .leftJoin('services as fs', 'fs.id', 'cs.favoriteServiceId')
-        .leftJoin('staff as fst', 'fst.id', 'cs.favoriteStaffId')
-        .select(['cu.customerCode', 'cu.fullName', 'cu.mobile', 'cs.visitCount', 'cs.lifetimeSpend', 'cs.lastVisitAt', 'fs.name as favoriteService', 'fst.displayName as favoriteStaff', sql<number>`extract(day from now() - cs.last_visit_at)::int`.as('daysSince')])
         .where('cs.organizationId', '=', c.orgId)
         .where('cu.status', '=', 'active')
-        .where('cs.lifetimeSpend', '>', 0)
-        .orderBy('cs.lifetimeSpend', 'desc')
-        .limit(Math.min(c.limit, 200))
-        .execute();
+        .where(sql<boolean>`${m.spend} > 0`);
+      if (scope) base = base.where(customerInBranches(scope, 'cu'));
+      const rows = (
+        await base
+          .select(['cu.customerCode', 'cu.fullName', 'cu.mobile', m.visits.as('visitCount'), m.spend.as('lifetimeSpend'), m.lastVisit.as('lastVisitAt'), favourite('service').as('favoriteService'), favourite('staff').as('favoriteStaff'), sql<number>`extract(day from now() - ${m.lastVisit})::int`.as('daysSince')])
+          .orderBy(m.spend, 'desc')
+          .limit(Math.min(c.limit, 200))
+          .execute()
+      ).map((r) => ({ ...r, visitCount: n(r.visitCount), lifetimeSpend: n(r.lifetimeSpend) }));
       return {
         columns: [col('customerCode', 'Code'), col('fullName', 'Name'), col('mobile', 'Mobile'), col('lifetimeSpend', 'Lifetime spend', 'money'), col('visitCount', 'Visits', 'number'), col('averageVisit', 'Average visit', 'money'), col('daysSince', 'Days since last visit', 'number'), col('favoriteService', 'Favourite service'), col('favoriteStaff', 'Favourite team member')],
         rows: rows.map((r) => maskContact({ ...r, averageVisit: r.visitCount ? Math.round(r.lifetimeSpend / r.visitCount) : 0, daysSince: r.lastVisitAt ? n(r.daysSince) : null }, c.contactVisible)),
@@ -583,7 +600,53 @@ export const REPORTS: ReportDefinition[] = [
     permissions: ['reports.staff'],
     run: async (c) => staffRevenue(c),
   },
+  {
+    key: 'staff-commission',
+    title: 'Commission earned',
+    group: 'Staff',
+    description: 'What each team member earned in commission, from the rates set on their profile and per service.',
+    permissions: ['reports.staff'],
+    run: async (c) => staffCommission(c),
+  },
 ];
+
+/**
+ * Commission per team member for services on issued bills in the period. The rate is the one set for that person and
+ * service (Team → Assign services), else the person's usual rate (their profile): a percentage of the service amount
+ * after discounts and before tax, or a fixed amount for each service performed.
+ */
+async function staffCommission(c: ReportContext): Promise<ReportResult> {
+  const staffFilter = c.q.staffId ? sql`and ii.staff_id = ${c.q.staffId}` : sql``;
+  const { rows } = await sql<{ staffId: string; staffName: string; branchName: string; services: number; base: number; commission: number; noRate: number }>`
+    with lines as (
+      select ii.staff_id, i.branch_id, ii.quantity, ii.taxable_amount,
+             coalesce(ss.commission_type, st.commission_type) as ctype,
+             case when ss.commission_type is not null then coalesce(ss.commission_value, 0) else st.commission_value end as cvalue
+        from invoice_items ii
+        join invoices i on i.id = ii.invoice_id
+        join staff st on st.id = ii.staff_id
+        left join staff_services ss on ss.staff_id = ii.staff_id and ss.service_id = ii.service_id
+       where i.organization_id = ${c.orgId} and i.status = 'issued' and i.branch_id = any(${c.branches}::uuid[])
+         and i.invoice_date between ${c.q.from}::date and ${c.q.to}::date
+         and ii.item_type in ('service', 'package_redemption') and ii.staff_id is not null ${staffFilter}
+    )
+    select st.id as "staffId", st.display_name as "staffName", b.name as "branchName",
+           sum(l.quantity)::int as services, sum(l.taxable_amount)::bigint as base,
+           sum(case l.ctype when 'percentage' then round(l.taxable_amount * l.cvalue / 10000.0) when 'flat' then l.quantity * l.cvalue else 0 end)::bigint as commission,
+           sum(case when l.ctype = 'none' then l.quantity else 0 end)::int as "noRate"
+      from lines l join staff st on st.id = l.staff_id join branches b on b.id = st.branch_id
+     group by st.id, st.display_name, b.name
+     order by commission desc, st.display_name`.execute(c.tx);
+  const data = rows.map((r) => ({ ...r, services: n(r.services), base: n(r.base), commission: n(r.commission), noRate: n(r.noRate) }));
+  const unset = data.filter((r) => r.noRate > 0).length;
+  return {
+    columns: [col('staffName', 'Team member'), col('branchName', 'Branch'), col('services', 'Services performed', 'number'), col('base', 'Service amount (after discounts, excl. tax)', 'money'), col('commission', 'Commission', 'money'), col('noRate', 'Services with no rate set', 'number')],
+    rows: data,
+    totals: { staffName: 'Total', services: sum(data, (x) => x.services), base: sum(data, (x) => x.base), commission: sum(data, (x) => x.commission), noRate: sum(data, (x) => x.noRate) },
+    total: data.length,
+    note: `Rates come from Team → Assign services (per service), else the team member's profile. Percentages apply to the service amount after discounts and before tax; package sessions count at the amount billed for them. Fixed amounts are per service performed.${unset ? ` ${unset} team ${unset === 1 ? 'member has' : 'members have'} services with no rate set.` : ''}`,
+  };
+}
 
 async function staffRevenue(c: ReportContext): Promise<ReportResult> {
   const m = await loadStaffMetrics(c.tx, c.orgId, c.branches, c.q, c.q.staffId ? [c.q.staffId] : undefined);
@@ -596,5 +659,5 @@ async function staffRevenue(c: ReportContext): Promise<ReportResult> {
 }
 
 export function reportsFor(auth: AuthContext): ReportDefinition[] {
-  return REPORTS.filter((r) => r.permissions.some((p) => hasPermission(auth, p)));
+  return REPORTS.filter((r) => r.permissions.some((p) => hasPermission(auth, p)) && (!r.multiBranchOnly || auth.branchIds.length > 1));
 }
