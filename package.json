@@ -21,10 +21,10 @@
     "test:e2e:report": "playwright show-report"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@playwright/test": "1.65.0",
-    "concurrently": "10.0.7",
-    "typescript": "7.0.2"
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "concurrently": "10.1.0",
+    "typescript": "7.1.2"
   },
   "engines": {
     "node": ">=20.19"
