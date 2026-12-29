@@ -86,7 +86,7 @@ export function buildOpenApiDocument(): Record<string, unknown> {
   return {
     openapi: '3.1.0',
     info: {
-      title: `${BRAND.name} API`,
+      title: `${BRAND.full} API`,
       version: '1.0.0',
       description:
         `${BRAND.full}: multi-tenant appointment management API. ` +

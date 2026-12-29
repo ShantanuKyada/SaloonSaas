@@ -76,7 +76,9 @@ const toDto = (r: TicketRow, side: 'salon' | 'platform', org?: { id: string; nam
 
 async function messagesOf(t: Tx, ticketId: string): Promise<SupportMessageDto[]> {
   const rows = await t.selectFrom('supportTicketMessages').select(['id', 'side', 'authorName', 'body', 'createdAt']).where('ticketId', '=', ticketId).orderBy('createdAt').orderBy('id').execute();
-  return rows.map((m) => ({ id: m.id, side: m.side as 'salon' | 'platform', authorName: m.authorName, body: m.body, createdAt: m.createdAt.toISOString() }));
+  // The product's name is added here, not stored: replies saved under an earlier name ("Priya (… support)") follow it too.
+  const author = (m: (typeof rows)[number]) => (m.side === 'platform' ? `${m.authorName.replace(/ \([^)]*\)$/, '')} (${BRAND.full})` : m.authorName);
+  return rows.map((m) => ({ id: m.id, side: m.side as 'salon' | 'platform', authorName: author(m), body: m.body, createdAt: m.createdAt.toISOString() }));
 }
 
 const statusFilter = (status: string) => (status === 'open' ? [...OPEN_TICKET_STATUSES] : status === 'all' ? null : [status]);
@@ -254,7 +256,7 @@ p.post('/tickets/:id/reply', { summary: 'Reply to the salon and/or move the tick
     const now = new Date();
     const changes: string[] = [];
     if (body.body) {
-      await t.insertInto('supportTicketMessages').values({ organizationId: row.organizationId, ticketId: row.id, side: 'platform', authorId: auth.userId, authorName: `${auth.fullName.split(' ')[0]} (${BRAND.support})`, body: body.body }).execute();
+      await t.insertInto('supportTicketMessages').values({ organizationId: row.organizationId, ticketId: row.id, side: 'platform', authorId: auth.userId, authorName: auth.fullName.split(' ')[0]!, body: body.body }).execute();
     }
     if (body.status && body.status !== row.status) changes.push(`status ${TICKET_STATUS_LABELS[row.status as TicketStatus]} → ${TICKET_STATUS_LABELS[body.status]}`);
     await t

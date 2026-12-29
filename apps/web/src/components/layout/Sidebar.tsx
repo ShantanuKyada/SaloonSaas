@@ -1,4 +1,5 @@
 import { BRAND } from '@salon/shared';
+import { BrandGlyph, BrandLockup } from '@/components/common/Brand';
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
@@ -80,14 +81,11 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <img src={user.organization.logoUrl} alt="" className="size-9 shrink-0 rounded-xl border border-line bg-white object-contain" />
         ) : (
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-fg" aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-5" fill="currentColor">
-              <circle cx="12" cy="7" r="3" />
-              <path d="M5 20c0-4 3-7 7-9 4 2 7 5 7 9-2-1-4.500-1.500-7-1.500S7 19 5 20Z" />
-            </svg>
+            <BrandGlyph className="size-5" />
           </span>
         )}
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-fg">{user.organization?.name ?? BRAND.name}</p>
+          <p className="truncate text-sm font-semibold text-fg">{user.organization?.name ?? BRAND.full}</p>
           <p className="truncate text-xs text-muted">{user.role?.name ?? 'Platform'}</p>
         </div>
       </div>
@@ -96,7 +94,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           <Group key={g.label ?? `top-${i}`} group={g} open={!!g.label && openLabel === g.label} onToggle={() => setOpenLabel((o) => (o === g.label ? null : (g.label ?? null)))} onNavigate={onNavigate} />
         ))}
       </nav>
-      <p className="border-t border-line px-4 py-2.5 text-xs text-muted">{BRAND.full}</p>
+      <p className="border-t border-line px-4 py-2.5"><BrandLockup size="sm" /></p>
     </div>
   );
 }

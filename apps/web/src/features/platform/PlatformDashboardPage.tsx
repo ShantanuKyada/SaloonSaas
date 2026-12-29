@@ -29,7 +29,7 @@ export function Component() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   return (
     <div className="space-y-6">
-      <PageHeader title="Platform" description={`Every salon on ${BRAND.name}: plans, renewals and who needs attention.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
+      <PageHeader title="Platform" description={`Every salon on ${BRAND.full}: plans, renewals and who needs attention.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
 
       <section aria-label="Salons" className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         <StatCard label="Salons" value={o?.salons.total ?? '…'} loading={q.isLoading} hint={o ? `${o.salons.joinedThisMonth} joined this month` : undefined} to="/platform/salons" />

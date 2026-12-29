@@ -1,6 +1,6 @@
 # AMS by VSCodesLabs
 
-An Appointment Management System (formerly SalonOS). Appointments, walk-ins, clients, billing with a credit cycle,
+An Appointment Management System from VSCodesLabs. Appointments, walk-ins, clients, billing with a credit cycle,
 collections, offers, packages and memberships, messaging, attendance and analytics for appointment businesses, in one
 multi-tenant product. Salons and salon groups are the first industry; clinics, law firms and consultants are next. One owner can run many branches; each branch sees
 only its own data; every role gets a screen built for what they do all day.

@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { BRAND } from './brand.js';
 import { optionalId, paginationQuery } from './schemas/common.js';
 
 // Support tickets: a business asks the AMS team for help and both sides talk in a thread.
@@ -9,8 +8,8 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = { raised: 'Raised', in_progress: 'In progress', pending: 'Pending', resolved: 'Resolved', not_needed: 'Not needed' };
 /** What each status means, in a sentence for each side. */
 export const TICKET_STATUS_HELP: Record<TicketStatus, string> = {
-  raised: `Waiting for the ${BRAND.team}.`,
-  in_progress: `The ${BRAND.team} is working on it.`,
+  raised: 'Waiting for our support team.',
+  in_progress: 'Our support team is working on it.',
   pending: 'Waiting for a reply from the salon.',
   resolved: 'Sorted.',
   not_needed: 'Closed without a change (no longer needed, a duplicate, or not something we will change).',

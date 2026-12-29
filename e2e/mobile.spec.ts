@@ -37,6 +37,25 @@ test.describe('On a phone', () => {
     await expect(drawer).toBeHidden();
   });
 
+  test('the full product name fits on one line, even on a very narrow phone', async ({ page }) => {
+    const oneLine = async () => {
+      const name = page.getByText('AMS by VSCodesLabs', { exact: true }).filter({ visible: true }).first();
+      await expect(name).toBeVisible();
+      expect((await name.boundingBox())!.height, 'height of the name in pixels').toBeLessThan(32);
+      await noSidewaysScroll(page);
+    };
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto('/login');
+    await expect(page).toHaveTitle('Sign in · AMS by VSCodesLabs');
+    await oneLine();
+    await signInAs(page, USERS.platform, '/platform');
+    await expect(page.getByRole('heading', { name: 'Platform' })).toBeVisible();
+    await expect(page).toHaveTitle('Platform · AMS by VSCodesLabs');
+    await oneLine();
+    await expect(page.getByRole('link', { name: 'Account security' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  });
+
   for (const path of ['/appointments', '/customers', '/billing/new', '/billing/bills', '/staff', '/reports', '/settings']) {
     test(`${path} has no sideways scrolling`, async ({ page }) => {
       await signInAs(page, USERS.owner, path);

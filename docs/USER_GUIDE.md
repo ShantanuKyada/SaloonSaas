@@ -1,6 +1,6 @@
 # User guide
 
-AMS by VSCodesLabs (formerly SalonOS). The examples use a salon; the same screens work for any appointment business.
+AMS by VSCodesLabs. The examples use a salon; the same screens work for any appointment business.
 
 How to do the everyday jobs. Each section is written for one role; owners can do everything below. Screens only show what
 your role allows, so you may not see every item mentioned here.
@@ -116,7 +116,7 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
 
 * **First time:** *Settings → Setup guide* walks through the business details, locations, services, team, who does what,
   working hours and messaging, in your industry's words (a clinic sees *Treatments* and *Practitioners*, a law firm
-  *Consultation types* and *Lawyers*). Each step opens the real screen, and ticks appear by themselves. If the AMS team
+  *Consultation types* and *Lawyers*). Each step opens the real screen, and ticks appear by themselves. If the AMS by VSCodesLabs team
   created your business, sign in with the temporary password they gave you; you are asked to choose your own straight away.
 * **Dashboard:** choose the period (Today, This week, This month …). Revenue, appointments, customers served, pending payments,
   branches side by side, top services and customers. Orange and blue cards are things to act on (overdue payments, a quiet
@@ -157,11 +157,11 @@ a one-tap *Remind* button (reminders are limited so customers are not pestered).
     shows at the top of the menu for everyone on your team and on your online booking page; the icon shows on the
     browser tab. *Replace* or *Remove* at any time.
   * **Colours:** type or pick your brand colour. The app works out the light and dark shades itself. A colour too pale
-    for white button text is refused, with the reason (*too faint*). *Use the AMS colour* goes back to the product's own.
+    for white button text is refused, with the reason (*too faint*). *Use the standard violet* goes back to the product's own.
     Choose whether the app opens light, dark or as each device prefers; anyone can still switch in their account menu.
   * **Words:** your industry's words fill each box (for a salon: Customers, Team members, Branches …). Type your own to
     change one, say *Guests* instead of *Customers*; empty a box to go back. The menu and page titles change for
-    everyone straight away. The industry itself is set by the AMS team.
+    everyone straight away. The industry itself is set by the AMS by VSCodesLabs team.
 * **Settings → Custom fields:** your own fields on clients and on appointments, such as *Allergies* and *Blood group* for
   a clinic or *Matter number* for a law firm. Up to 30 of each are in use at once.
   * **Add field:** give it a label and choose the kind of answer: short or long answer, number, date, yes or no, or
@@ -245,7 +245,7 @@ The same private link (sent with every confirmation, desk bookings too) also sho
 
 Moving a booking and booking again need online booking to be on (*Settings → Booking*). Links stop working after 180 days.
 
-## AMS platform team: plans, features, screens and support mode
+## AMS by VSCodesLabs platform team: plans, features, screens and support mode
 
 Sign in as the platform administrator. Two pages: **Dashboard** and **Salons**.
 
@@ -283,9 +283,9 @@ The salon's owner sees a notice on their dashboard from 14 days before the trial
 Nothing is switched off automatically when a plan ends: you decide whether to extend, renew or suspend the salon
 (*Overview* tab, *Salon is active*).
 
-**Features.** Switch whole parts of AMS on or off for a salon (online booking, customer self-service, repeating
+**Features.** Switch whole parts of AMS by VSCodesLabs on or off for a salon (online booking, customer self-service, repeating
 appointments, walk-ins, packages, memberships, offers, campaigns, attendance, reports, the staff app). A switched-off part disappears
-for everyone in that salon, owner included; opening one of its pages says *This part of AMS is switched off for your
+for everyone in that salon, owner included; opening one of its pages says *This part is switched off for your
 business*.
 
 **Screens by role.** A grid of every screen against every role of that salon. Untick a screen to hide it from that role:
@@ -300,19 +300,19 @@ business changed itself (Settings → Branding) are kept. The change is listed u
 
 **Support mode.** To help a salon, open it in **support mode** (button on the salon's page): the salon's own screens, as
 its owner sees them, for up to an hour. Everything done in support mode appears in the salon's activity log as *AMS
-platform team*, marked *(platform support)*. The **History** tab lists everything the platform team did in that salon.
+by VSCodesLabs team*, marked *(platform support)*. The **History** tab lists everything the platform team did in that salon.
 
-## Help & support (asking the AMS team)
+## Help & support (asking the AMS by VSCodesLabs team)
 
 Something not working, a question, or an idea? **Salon → Help & support → Raise a ticket**, or from anywhere: the account
 button (top right) → **Report a problem**, which also tells us which screen you were on. Choose what it is about, give it a
 short title and the details, and say how urgent it is.
 
-The AMS team replies in the same ticket. A number next to *Help & support* means a new reply. Tickets move through:
+The AMS by VSCodesLabs team replies in the same ticket. A number next to *Help & support* means a new reply. Tickets move through:
 
 | Status | Means |
 | --- | --- |
-| Raised | Waiting for the AMS team |
+| Raised | Waiting for our support team |
 | In progress | The team is working on it |
 | Pending | Waiting for **your** reply |
 | Resolved | Sorted |
@@ -321,7 +321,7 @@ The AMS team replies in the same ticket. A number next to *Help & support* means
 Replying to a pending, resolved or not-needed ticket raises it again. Close your own ticket with **It's sorted** or **Not
 needed any more**. Receptionists see the tickets they raised; owners and branch managers see all of their salon's.
 
-**For the AMS team:** **Support** (platform header, with a count of tickets waiting) lists tickets from every salon,
+**For the AMS by VSCodesLabs team:** **Support** (platform header, with a count of tickets waiting) lists tickets from every salon,
 *Needs a reply* first (urgent on top, then the longest waiting). Open one to read the thread, reply, and set what happens
 next (usually *Pending* after a question to the salon). Each salon's page also has a *Support* tab.
 

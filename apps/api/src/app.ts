@@ -130,7 +130,7 @@ app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { (req as unkno
       next();
     },
     swaggerUi.serve,
-    swaggerUi.setup(openApi, { customSiteTitle: `${BRAND.name} API` }),
+    swaggerUi.setup(openApi, { customSiteTitle: `${BRAND.full} API` }),
   );
 
   const apiLimiter = rateLimit({
