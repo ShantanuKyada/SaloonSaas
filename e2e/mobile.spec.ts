@@ -49,7 +49,7 @@ test.describe('On a phone', () => {
     await expect(page).toHaveTitle('Sign in · AMS by VSCodesLabs');
     await oneLine();
     await signInAs(page, USERS.platform, '/platform');
-    await expect(page.getByRole('heading', { name: 'Platform' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Platform', exact: true })).toBeVisible();
     await expect(page).toHaveTitle('Platform · AMS by VSCodesLabs');
     await oneLine();
     await expect(page.getByRole('link', { name: 'Account security' })).toBeVisible();
