@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bug, Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Home, Keyboard, KeyRound, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
+import { Bug, Building2, CalendarCheck, CalendarPlus, CalendarRange, ChevronDown, ChevronRight, DoorOpen, Keyboard, KeyRound, LifeBuoy, LogOut, Menu as MenuIcon, Moon, Plus, Receipt, Search, ShieldCheck, Store, Sun, UserPlus, Users, Wallet, X, CalendarDays } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 import { Button, ButtonLink, IconButton } from '@/components/ui/button';
-import { Avatar, InlineNotice, Spinner } from '@/components/ui/display';
+import { BrandLockup, useTabTitle } from '@/components/common/Brand';
+import { Avatar, Badge, InlineNotice, Spinner } from '@/components/ui/display';
 import { Menu } from '@/components/ui/overlay';
 import { QuickActionsProvider, useQuickActions } from '@/features/quick/QuickActions';
 import { api } from '@/lib/api';
@@ -22,10 +23,20 @@ import { Sidebar, SidebarContent } from './Sidebar';
 import { readStored, writeStored } from '@/lib/storage';
 import { useWording, type Crumb } from '@/lib/wording';
 
-function Breadcrumbs() {
+function useCrumbs() {
   const w = useWording();
   const matches = useMatches() as Array<{ pathname: string; handle?: { crumb?: Crumb } }>;
-  const crumbs = matches.filter((m) => m.handle?.crumb).map((m) => { const c = m.handle!.crumb!; return { label: typeof c === 'function' ? c(w) : c, to: m.pathname }; });
+  return matches.filter((m) => m.handle?.crumb).map((m) => { const c = m.handle!.crumb!; return { label: typeof c === 'function' ? c(w) : c, to: m.pathname }; });
+}
+
+/** Names the browser tab after the open page. */
+function TabTitle() {
+  useTabTitle(useCrumbs().at(-1)?.label);
+  return null;
+}
+
+function Breadcrumbs() {
+  const crumbs = useCrumbs();
   if (crumbs.length < 2) return <div className="min-w-0 truncate text-sm font-medium text-fg">{crumbs[0]?.label ?? ''}</div>;
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
@@ -323,6 +334,7 @@ function Shell() {
 
   return (
     <div className="min-h-dvh lg:flex">
+      <TabTitle />
       <a href="#main" className="no-print sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-fg">
         Skip to main content
       </a>
@@ -402,11 +414,12 @@ function PlatformShell() {
   const user = useUser();
   return (
     <div className="min-h-dvh">
-      <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:px-6">
-        <div className="flex items-center gap-6">
-          <Link to={user.isPlatformAdmin ? '/platform' : '/security'} className="flex items-center gap-2 font-semibold">
-            <Home className="size-5 text-primary" aria-hidden /> {user.isPlatformAdmin ? `${BRAND.name} platform` : BRAND.name}
-            <span className="hidden text-xs font-normal text-muted md:inline">by {BRAND.company}</span>
+      <TabTitle />
+      <header className="flex h-14 items-center justify-between gap-2 border-b border-line bg-surface px-4 md:px-6">
+        <div className="flex items-center gap-4 lg:gap-6">
+          <Link to={user.isPlatformAdmin ? '/platform' : '/security'} className="flex items-center gap-2">
+            <BrandLockup />
+            {user.isPlatformAdmin && <span className="hidden lg:inline-flex"><Badge tone="primary">Platform</Badge></span>}
           </Link>
           {user.isPlatformAdmin && (
             <nav aria-label="Platform" className="hidden items-center gap-1 sm:flex">
@@ -416,12 +429,19 @@ function PlatformShell() {
             </nav>
           )}
         </div>
-        <div className="flex items-center gap-3 text-sm text-muted">
-          {user.isPlatformAdmin && <Link to="/security" className="font-medium text-primary hover:underline">Account security</Link>}
-          {user.fullName}
-          <Button variant="outline" size="sm" icon={<LogOut className="size-4" />} onClick={() => void logout()}>
+        {/* The name keeps its full width; below a laptop's width these become icons instead. */}
+        <div className="flex shrink-0 items-center gap-1 text-sm text-muted lg:gap-3">
+          {user.isPlatformAdmin && (
+            <Link to="/security" title="Account security" className="grid size-9 place-items-center rounded-lg font-medium text-primary hover:bg-surface-2 lg:block lg:size-auto lg:hover:bg-transparent lg:hover:underline">
+              <ShieldCheck className="size-5 lg:hidden" aria-hidden />
+              <span className="sr-only lg:not-sr-only">Account security</span>
+            </Link>
+          )}
+          <span className="hidden whitespace-nowrap lg:inline">{user.fullName}</span>
+          <Button variant="outline" size="sm" className="hidden lg:inline-flex" icon={<LogOut className="size-4" />} onClick={() => void logout()}>
             Sign out
           </Button>
+          <IconButton label="Sign out" className="lg:hidden" onClick={() => void logout()}><LogOut className="size-5" /></IconButton>
         </div>
       </header>
       {user.isPlatformAdmin && (
@@ -470,10 +490,10 @@ function PlanBanner() {
   const on = sub.endsAt ? fmtDay(sub.endsAt, tz, true) : '';
   const left = sub.daysLeft === 0 ? 'today' : `in ${sub.daysLeft} ${sub.daysLeft === 1 ? 'day' : 'days'}`;
   const text = {
-    trial_ending: [`Your free trial ends ${left} (${on}).`, `To keep using ${BRAND.name}, ask the ${BRAND.team} to move you to the paid plan.`],
-    trial_ended: [`Your free trial ended on ${on}.`, `Ask the ${BRAND.team} to move you to the paid plan to keep using ${BRAND.name}.`],
-    paid_ending: [`Your ${BRAND.name} plan is due for renewal ${left} (${on}).`, `Contact the ${BRAND.team} to renew.`],
-    paid_ended: [`Your ${BRAND.name} plan ended on ${on}.`, `Contact the ${BRAND.team} to renew it.`],
+    trial_ending: [`Your free trial ends ${left} (${on}).`, `To keep using ${BRAND.full}, ask our support team to move you to the paid plan.`],
+    trial_ended: [`Your free trial ended on ${on}.`, `To keep using ${BRAND.full}, ask our support team to move you to the paid plan.`],
+    paid_ending: [`Your ${BRAND.full} plan is due for renewal ${left} (${on}).`, 'Contact our support team to renew.'],
+    paid_ended: [`Your ${BRAND.full} plan ended on ${on}.`, 'Contact our support team to renew it.'],
   }[sub.state as 'trial_ending' | 'trial_ended' | 'paid_ending' | 'paid_ended'];
   const dismiss = () => {
     writeStored('session', 'plan-banner', sub.endsAt ?? ''); // if storage is unavailable it just shows again next time

@@ -109,9 +109,9 @@ const at = (day: DateTime, time: string) => DateTime.fromISO(`${day.toISODate()}
 
 log('Creating platform administrator');
 await withSystem(async (tx) => {
-  await tx.insertInto('users').values({ email: 'admin@salonos.test', fullName: 'Platform Admin', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
+  await tx.insertInto('users').values({ email: 'admin@ams.test', fullName: 'Platform Admin', passwordHash: await hashPassword(DEMO_PASSWORD), isPlatformAdmin: true, organizationId: null, roleId: null }).onConflict((oc) => oc.doNothing()).execute();
 });
-const platformToken = await login('admin@salonos.test');
+const platformToken = await login('admin@ams.test');
 
 log('Onboarding Glow Salon Group');
 setClock(today.minus({ days: HISTORY_DAYS + 40 }).set({ hour: 10 }));
@@ -425,7 +425,7 @@ console.log(`
 Seed complete — Glow Salon Group
   Password for every demo login: ${DEMO_PASSWORD}
 
-  Platform admin   admin@salonos.test
+  Platform admin   admin@ams.test
   Owner            owner@glow.test
   Managers         manager.rajkot@glow.test · manager.ahmedabad@glow.test
   Receptionists    reception.rajkot@glow.test · reception.ahmedabad@glow.test

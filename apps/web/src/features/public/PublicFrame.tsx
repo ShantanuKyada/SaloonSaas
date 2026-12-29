@@ -1,6 +1,7 @@
 import { BRAND, isUsableBrandColor } from '@salon/shared';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
+import { BrandMark } from '@/components/common/Brand';
 import { brandCss } from '@/lib/branding';
 
 /** The plain page around public screens: no sidebar, no sign-in, comfortable on a phone. */
@@ -23,7 +24,7 @@ export function PublicFrame({ title, subtitle, look, children }: { title: string
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-4 py-6">{children}</main>
-      <footer className="mx-auto max-w-2xl px-4 pb-8 text-center text-xs text-muted">{BRAND.poweredBy}</footer>
+      <footer className="mx-auto flex max-w-2xl items-center justify-center gap-2 px-4 pb-8 text-xs text-muted"><BrandMark className="size-4" />{BRAND.poweredBy}</footer>
     </div>
   );
 }

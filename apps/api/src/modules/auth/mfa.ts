@@ -158,7 +158,7 @@ export async function beginSetup(auth: AuthContext): Promise<TwoFactorSetup> {
     const org = auth.orgId ? await tx.selectFrom('organizations').select('name').where('id', '=', auth.orgId).executeTakeFirst() : undefined;
     const secret = generateTotpSecret();
     await tx.updateTable('users').set({ totpPendingSecretEnc: encryptSecret(secret) }).where('id', '=', auth.userId).execute();
-    return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email ?? user.phone ?? auth.fullName, issuer: org?.name ?? `${BRAND.name} Platform` }) };
+    return { secret, otpauthUrl: otpauthUrl({ secret, account: user.email ?? user.phone ?? auth.fullName, issuer: org?.name ?? BRAND.full }) };
   });
 }
 

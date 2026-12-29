@@ -1,5 +1,4 @@
 import {
-  BRAND,
   brandPalettes,
   CUSTOM_FIELD_TYPE_LABELS,
   createOrganizationSchema,
@@ -687,7 +686,7 @@ function ReviewStep({ d, w, go, titles }: { d: Draft; w: Wording; go: (s: StepKe
       ])}
       {block('look', [
         ['Logo', d.logo ? <img key="l" src={`data:${d.logo.contentType};base64,${d.logo.data}`} alt="Chosen logo" className="h-8 max-w-24 rounded border border-line bg-white object-contain" /> : 'None yet'],
-        ['Colour', d.themePrimary ? <span key="c" className="inline-flex items-center gap-2"><span className="size-4 rounded border border-line" style={{ background: usableColour(d.themePrimary) }} />{d.themePrimary}</span> : `The ${BRAND.name} colour`],
+        ['Colour', d.themePrimary ? <span key="c" className="inline-flex items-center gap-2"><span className="size-4 rounded border border-line" style={{ background: usableColour(d.themePrimary) }} />{d.themePrimary}</span> : 'The standard violet'],
         ['Light or dark', THEME_MODE_OPTIONS.find((m) => m.value === d.themeMode)?.label ?? d.themeMode],
         ['Words changed', words.length ? words.map((k) => `${WORD_LABELS[k]}: ${d.wording[k]}`).join(' · ') : 'None'],
       ])}

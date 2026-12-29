@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { BRAND, loginSchema, type LoginInput, type MfaChallenge, type SessionUser } from '@salon/shared';
-import { ArrowLeft, CalendarCheck, Eye, EyeOff } from 'lucide-react';
+import { loginSchema, type LoginInput, type MfaChallenge, type SessionUser } from '@salon/shared';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Navigate, useLocation, useNavigate } from 'react-router';
+import { BrandLockup, useTabTitle } from '@/components/common/Brand';
 import { Button } from '@/components/ui/button';
 import { InlineNotice } from '@/components/ui/display';
 import { Field, FormError, Input } from '@/components/ui/form';
@@ -13,6 +14,7 @@ import { friendlyError } from '@/lib/errors';
 
 export function Component() {
   const { status, user, login, completeMfa, sessionExpired } = useAuth();
+  useTabTitle('Sign in');
   const navigate = useNavigate();
   const location = useLocation();
   const [show, setShow] = useState(false);
@@ -75,12 +77,9 @@ export function Component() {
   };
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1fr_minmax(420px,520px)]">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_minmax(420px,520px)]">
       <div className="relative hidden overflow-hidden bg-gradient-to-br from-violet-700 via-fuchsia-700 to-rose-600 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="flex items-center gap-3 text-lg font-semibold">
-          <span className="grid size-10 place-items-center rounded-xl bg-white/15"><CalendarCheck className="size-5" /></span>
-          <span>{BRAND.name} <span className="font-normal text-white/80">by {BRAND.company}</span></span>
-        </div>
+        <BrandLockup size="lg" reverse />
         <div className="max-w-md space-y-4">
           <h1 className="text-4xl font-semibold leading-tight">Run your whole appointment business from one calm screen.</h1>
           <p className="text-lg text-white/85">Bookings, walk-ins, bills, pending payments and your team’s day — simple enough to learn in minutes.</p>
@@ -90,10 +89,7 @@ export function Component() {
       </div>
       <main className="flex items-center justify-center bg-bg px-5 py-10">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="grid size-10 place-items-center rounded-xl bg-primary text-primary-fg"><CalendarCheck className="size-5" /></span>
-            <span className="text-lg font-semibold">{BRAND.name}</span>
-          </div>
+          <BrandLockup size="lg" className="mb-8 lg:hidden" />
           {challenge ? (
             <>
               <h2 className="text-2xl font-semibold tracking-tight">Two-step sign-in</h2>
@@ -162,7 +158,6 @@ export function Component() {
               <p className="mt-6 text-center text-xs text-muted">Forgot your password? Ask your owner or manager to reset it for you.</p>
             </>
           )}
-          <p className="mt-10 text-center text-xs text-muted">{BRAND.full}</p>
         </div>
       </main>
     </div>

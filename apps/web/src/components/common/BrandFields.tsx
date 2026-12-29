@@ -1,4 +1,4 @@
-import { BRAND, BRAND_IMAGE_MAX_BYTES, BRAND_IMAGE_TYPES, brandPalettes, contrastRatio, DEFAULT_PRIMARY, isHexColor, isUsableBrandColor, MIN_TEXT_CONTRAST, type ThemeMode, type WordingKey } from '@salon/shared';
+import { BRAND_IMAGE_MAX_BYTES, BRAND_IMAGE_TYPES, brandPalettes, contrastRatio, DEFAULT_PRIMARY, isHexColor, isUsableBrandColor, MIN_TEXT_CONTRAST, type ThemeMode, type WordingKey } from '@salon/shared';
 import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/form';
 
@@ -45,14 +45,14 @@ export function ColourField({ value, error, onChange, preview = true }: { value:
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="Brand colour" optional error={error} hint={hex ? undefined : `Empty: the ${BRAND.name} colour.`}>
+        <Field label="Brand colour" optional error={error} hint={hex ? undefined : 'Empty: the standard violet.'}>
           <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder={DEFAULT_PRIMARY} maxLength={7} className="w-32 font-mono" />
         </Field>
         <label className="mb-0.5 inline-flex cursor-pointer items-center gap-2 text-sm text-muted">
           <input type="color" value={shown} onChange={(e) => onChange(e.target.value)} className="size-10 cursor-pointer rounded-lg border border-line bg-surface p-1" aria-label="Pick a colour" />
           Pick
         </label>
-        {hex && <Button size="sm" variant="ghost" onClick={() => onChange('')}>Use the {BRAND.name} colour</Button>}
+        {hex && <Button size="sm" variant="ghost" onClick={() => onChange('')}>Use the standard violet</Button>}
       </div>
       {isHexColor(hex) && (
         <p className={usable ? 'text-sm text-muted' : 'text-sm text-danger'}>

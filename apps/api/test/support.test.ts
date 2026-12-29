@@ -51,7 +51,7 @@ describe('a ticket from raising to resolved', () => {
     const reply = await admin.post(`/platform/support/tickets/${ticketId}/reply`).send({ body: 'Which printer do you use?', status: 'pending' });
     expect(reply.status, JSON.stringify(reply.body)).toBe(200);
     expect(reply.body.data.status).toBe('pending');
-    expect(reply.body.data.messages.at(-1)).toMatchObject({ side: 'platform', authorName: 'Priya (AMS support)' });
+    expect(reply.body.data.messages.at(-1)).toMatchObject({ side: 'platform', authorName: 'Priya (AMS by VSCodesLabs)' });
     // Answered: no longer waiting for the team.
     const after = await admin.get(`/platform/support/tickets?status=needs_reply&organizationId=${t.orgId}`);
     expect(after.body.data.map((x: { id: string }) => x.id)).not.toContain(ticketId);

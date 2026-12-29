@@ -16,7 +16,7 @@ test.describe('Support tickets', () => {
     await drawer.getByLabel('What is it about?').selectOption({ label: 'Something is not working' });
     await drawer.getByLabel('Title').fill(subject);
     await drawer.getByLabel('Details').fill('Every receipt prints two copies since this morning.');
-    await drawer.getByRole('button', { name: 'Send to AMS support' }).click();
+    await drawer.getByRole('button', { name: 'Send to support' }).click();
     await expect(page.getByRole('heading', { name: subject })).toBeVisible();
     await expect(page.getByText('Raised', { exact: true })).toBeVisible();
 

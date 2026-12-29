@@ -49,7 +49,7 @@ test('a clinic sees its own words, uploads its logo and icon, picks its colour a
     expect(violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 
     // Back to the product's look: colour cleared, words back to the clinic's.
-    await page.getByRole('button', { name: /Use the AMS colour/ }).click();
+    await page.getByRole('button', { name: /Use the standard violet/ }).click();
     await page.getByLabel('People who book').fill('');
     await page.getByRole('button', { name: 'Save changes' }).first().click();
     await expect(nav).toContainText('Patients');

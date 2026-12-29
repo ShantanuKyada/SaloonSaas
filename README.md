@@ -1,6 +1,6 @@
 # AMS by VSCodesLabs
 
-An Appointment Management System (formerly SalonOS). Appointments, walk-ins, clients, billing with a credit cycle,
+An Appointment Management System from VSCodesLabs. Appointments, walk-ins, clients, billing with a credit cycle,
 collections, offers, packages and memberships, messaging, attendance and analytics for appointment businesses, in one
 multi-tenant product. Salons and salon groups are the first industry; clinics, law firms and consultants are next. One owner can run many branches; each branch sees
 only its own data; every role gets a screen built for what they do all day.
@@ -60,7 +60,7 @@ Sign in at <http://localhost:5173> with any of these (password `Welcome@2026`):
 | Branch manager | `manager.rajkot@glow.test`, `manager.ahmedabad@glow.test` | Today at the salon |
 | Receptionist | `reception.rajkot@glow.test`, `reception.ahmedabad@glow.test` | Front desk |
 | Stylist | `rahul@glow.test`, `priya@glow.test` | My day (phone view) |
-| Platform admin | `admin@salonos.test` | Platform (all salons) |
+| Platform admin | `admin@ams.test` | Platform (all salons) |
 
 Two-step sign-in is off for the demo accounts; try it under *Account security* (the account button, top right). If a demo
 account is ever locked out of it, `USER_EMAIL=owner@glow.test npm run user:reset-2fa -w @salon/api` switches it off.

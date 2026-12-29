@@ -24,7 +24,7 @@ const SCREENS: Array<{ name: string; user: string; path: string; ready: (page: P
   { name: 'settings', user: USERS.owner, path: '/settings?tab=booking', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Settings' })).toBeVisible(); } },
   { name: 'account security', user: USERS.owner, path: '/security', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Account security' })).toBeVisible(); } },
   { name: 'users and roles', user: USERS.owner, path: '/users', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Users and roles' })).toBeVisible(); } },
-  { name: 'platform dashboard', user: USERS.platform, path: '/platform', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Needs attention' })).toBeVisible(); } },
+  { name: 'platform dashboard', user: USERS.platform, path: '/platform', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Needs attention', exact: true })).toBeVisible(); } },
   { name: 'platform salons', user: USERS.platform, path: '/platform/salons', ready: async (p) => { await expect(p.getByRole('row').nth(1)).toBeVisible(); } },
   { name: 'my day (phone)', user: USERS.stylist, path: '/my-day', ready: async (p) => { await expect(p.getByRole('heading', { name: /Good (morning|afternoon|evening)/ })).toBeVisible(); } },
   { name: 'online booking', user: '', path: '/book/glow', ready: async (p) => { await expect(p.getByRole('heading', { name: 'Glow Salon Group' })).toBeVisible(); } },

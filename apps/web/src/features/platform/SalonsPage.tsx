@@ -39,7 +39,7 @@ export function Component() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Salons" description={`Every salon on ${BRAND.name}. Open one to see its details, plan, features and screens.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
+      <PageHeader title="Salons" description={`Every salon on ${BRAND.full}. Open one to see its details, plan, features and screens.`} actions={<ButtonLink to="/platform/salons/new" icon={<Plus className="size-4" />}>Add a business</ButtonLink>} />
       <Card padded={false}>
         <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="overflow-x-auto"><Segmented label="Show" value={filter} onChange={(v) => { setParams(v === 'all' ? {} : { filter: v }, { replace: true }); setPage(1); }} options={PLATFORM_ORG_FILTERS.map((f) => ({ value: f, label: FILTER_LABELS[f] }))} /></div>
